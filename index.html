@@ -2535,6 +2535,8 @@
     }
     async function deleteSelectedVehicle() {
       if (!selectedVehicleId || !selectedVehicleNumber) return;
+      if (!confirmDiscardUnsavedLog("차량을 삭제")) { syncVehicleSelectors(); return; }
+      hasUnsavedCurrentLogChanges = false;
       if (registeredVehicles.length <= 1) {
         alert("등록된 차량이 1대뿐이어서 삭제할 수 없습니다.");
         syncVehicleSelectors();
@@ -2592,6 +2594,8 @@
     async function changeSelectedVehicle(rawValue, allowCreate = true) {
       const number = normalizeVehicleNumber(rawValue);
       if (!number || number === selectedVehicleNumber) { syncVehicleSelectors(); return; }
+      if (!confirmDiscardUnsavedLog("차량을 변경")) { syncVehicleSelectors(); return; }
+      hasUnsavedCurrentLogChanges = false;
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; await saveCurrentLogNow(loadedLogDate); }
       await currentLogSaveQueue;
       let result = await authClient.from("vehicles").select("id,vehicle_number").eq("team_id", activeTeamId).eq("vehicle_number", number).maybeSingle();
@@ -2608,8 +2612,6 @@
         registeredVehicles.push(vehicle);
         registeredVehicles.sort((a, b) => a.vehicle_number.localeCompare(b.vehicle_number, "ko"));
       }
-      if (!confirmDiscardUnsavedLog("차량을 변경")) { syncVehicleSelectors(); return; }
-      hasUnsavedCurrentLogChanges = false;
       selectedVehicleId = vehicle.id; selectedVehicleNumber = vehicle.vehicle_number;
       localStorage.setItem("vehicleLogSelectedVehicle:" + activeTeamId, selectedVehicleNumber); renderVehicleSelectors();
       await loadCurrentLogForDate(loadedLogDate); await loadMonthData(); await renderWeatherCalendar(); refreshExportTables();
@@ -3343,7 +3345,6 @@
         rememberLogDatePreference(previousDate);
         return;
       }
-      hasUnsavedCurrentLogChanges = false;
       try {
         setLogSaveStatus("loading");
         await loadCurrentLogForDate(date);
