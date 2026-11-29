@@ -2450,6 +2450,7 @@
     let isLoadingVehicleData = false;
     let vehicleDataReady = false;
     let routeDirty = false;
+    let hasUnsavedCurrentLogChanges = false;
     let lastSavedAt = null;
     let saveTimer = null;
     let exportDailyLogs = [];
@@ -2467,7 +2468,7 @@
         status.textContent = dateTime ? `(${dateTime} 최종 업데이트됨)` : "(저장 완료)";
         status.dataset.state = "saved";
       } else {
-        const labels = { empty: "(내역 없음)", saving: "(저장 중)", failed: "(저장 실패)", loading: "(불러오는 중)" };
+        const labels = { empty: "(내역 없음)", saving: "(저장 중)", unsaved: "(저장 전 변경사항)", failed: "(저장 실패)", loading: "(불러오는 중)" };
         status.textContent = labels[label] || `(${label})`;
         status.dataset.state = label;
       }
@@ -2607,6 +2608,8 @@
         registeredVehicles.push(vehicle);
         registeredVehicles.sort((a, b) => a.vehicle_number.localeCompare(b.vehicle_number, "ko"));
       }
+      if (!confirmDiscardUnsavedLog("차량을 변경")) { syncVehicleSelectors(); return; }
+      hasUnsavedCurrentLogChanges = false;
       selectedVehicleId = vehicle.id; selectedVehicleNumber = vehicle.vehicle_number;
       localStorage.setItem("vehicleLogSelectedVehicle:" + activeTeamId, selectedVehicleNumber); renderVehicleSelectors();
       await loadCurrentLogForDate(loadedLogDate); await loadMonthData(); await renderWeatherCalendar(); refreshExportTables();
@@ -2789,12 +2792,6 @@
       if (clearResetError) {
         console.warn("초기화 표시 해제 실패(운행기록 저장은 완료)", { date, error: clearResetError });
       }
-      if (date === loadedLogDate) {
-        currentDailyLogId = saved.id;
-        lastSavedAt = new Date();
-        setLogSaveStatus("saved", lastSavedAt);
-      }
-
       if (routeDirty && date === loadedLogDate) {
         const { error: deleteError } = await authClient.from("route_stops").delete().eq("log_id", saved.id);
         if (deleteError) throw deleteError;
@@ -2812,6 +2809,12 @@
         }
         routeDirty = false;
       }
+      if (date === loadedLogDate) {
+        currentDailyLogId = saved.id;
+        hasUnsavedCurrentLogChanges = false;
+        lastSavedAt = new Date();
+        setLogSaveStatus("saved", lastSavedAt);
+      }
       return saved.id;
     }
 
@@ -2828,18 +2831,13 @@
     function scheduleCurrentLogSave(routeChanged = false) {
       if (isLoadingVehicleData || !activeTeamId || !vehicleDataReady) return;
       if (routeChanged) routeDirty = true;
-      setLogSaveStatus("saving");
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(async () => {
-        saveTimer = null;
-        try {
-          const savedId = await saveCurrentLogNow(loadedLogDate);
-          if (!savedId) setLogSaveStatus("failed");
-        } catch (error) {
-          console.error("운행일지 자동 저장 실패", error);
-          setLogSaveStatus("failed");
-        }
-      }, 450);
+      hasUnsavedCurrentLogChanges = true;
+      setLogSaveStatus("unsaved");
+    }
+
+    function confirmDiscardUnsavedLog(actionLabel) {
+      if (!hasUnsavedCurrentLogChanges) return true;
+      return confirm(`저장하지 않은 운행기록 변경사항이 있습니다.\n\n저장하지 않고 ${actionLabel}하시겠습니까?`);
     }
 
     async function persistEventRecord(item) {
@@ -2967,6 +2965,7 @@
         waypointList.splice(0, waypointList.length);
         eventList.splice(0, eventList.length);
         routeDirty = false;
+        hasUnsavedCurrentLogChanges = false;
         originTimes.departureTime = log?.origin_departure_time ? String(log.origin_departure_time).slice(0, 5) : "";
         originTimes.arrivalTime = "";
         originTimes.memo = log?.origin_memo || "";
@@ -3307,6 +3306,8 @@
         await loadCurrentLogForDate(date);
         await loadMonthData();
         refreshExportTables();
+        hasUnsavedCurrentLogChanges = false;
+        routeDirty = false;
         setLogSaveStatus("empty");
       } catch (error) {
         console.error("해당 날짜 초기화 실패", resetStage, error);
@@ -3337,6 +3338,12 @@
     vehicleDataState.loadDate = async date => {
       if (!date || date === loadedLogDate) return;
       const previousDate = loadedLogDate;
+      if (!confirmDiscardUnsavedLog("날짜를 변경")) {
+        $("date").value = previousDate;
+        rememberLogDatePreference(previousDate);
+        return;
+      }
+      hasUnsavedCurrentLogChanges = false;
       try {
         setLogSaveStatus("loading");
         await loadCurrentLogForDate(date);
