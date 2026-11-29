@@ -2535,8 +2535,6 @@
     }
     async function deleteSelectedVehicle() {
       if (!selectedVehicleId || !selectedVehicleNumber) return;
-      if (!confirmDiscardUnsavedLog("차량을 삭제")) { syncVehicleSelectors(); return; }
-      hasUnsavedCurrentLogChanges = false;
       if (registeredVehicles.length <= 1) {
         alert("등록된 차량이 1대뿐이어서 삭제할 수 없습니다.");
         syncVehicleSelectors();
@@ -2570,6 +2568,8 @@
           syncVehicleSelectors();
           return;
         }
+        if (!confirmDiscardUnsavedLog("차량을 삭제")) { syncVehicleSelectors(); return; }
+        hasUnsavedCurrentLogChanges = false;
         const { data, error } = await authClient.from("vehicles").delete()
           .eq("id", selectedVehicleId).eq("team_id", activeTeamId).select("id").maybeSingle();
         if (error) throw error;
