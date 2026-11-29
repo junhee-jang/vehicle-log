@@ -2569,11 +2569,11 @@
           return;
         }
         if (!confirmDiscardUnsavedLog("차량을 삭제")) { syncVehicleSelectors(); return; }
-        hasUnsavedCurrentLogChanges = false;
         const { data, error } = await authClient.from("vehicles").delete()
           .eq("id", selectedVehicleId).eq("team_id", activeTeamId).select("id").maybeSingle();
         if (error) throw error;
         if (!data) throw new Error("vehicle_delete_not_allowed");
+        hasUnsavedCurrentLogChanges = false;
         registeredVehicles = registeredVehicles.filter(vehicle => vehicle.id !== selectedVehicleId);
         selectedVehicleId = fallback.id;
         selectedVehicleNumber = fallback.vehicle_number;
@@ -2595,7 +2595,6 @@
       const number = normalizeVehicleNumber(rawValue);
       if (!number || number === selectedVehicleNumber) { syncVehicleSelectors(); return; }
       if (!confirmDiscardUnsavedLog("차량을 변경")) { syncVehicleSelectors(); return; }
-      hasUnsavedCurrentLogChanges = false;
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; await saveCurrentLogNow(loadedLogDate); }
       await currentLogSaveQueue;
       let result = await authClient.from("vehicles").select("id,vehicle_number").eq("team_id", activeTeamId).eq("vehicle_number", number).maybeSingle();
