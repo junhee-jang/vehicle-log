@@ -3405,24 +3405,41 @@
     vehicleDataState.deleteEvent = removeEventRecord;
     vehicleDataState.loadMonth = loadMonthData;
 
+    function isDefinitiveAuthFailure(error) {
+      const status = Number(error?.status || error?.statusCode || 0);
+      const code = String(error?.code || error?.name || "").toLowerCase();
+      return status === 401 || status === 403 ||
+        ["invalid_jwt", "jwt_expired", "token_expired", "session_not_found", "user_not_found", "authsessionmissingerror"].includes(code);
+    }
+
+    async function clearLocalAuthSession() {
+      pinVerifiedUserId = null;
+      try { await authClient.auth.signOut({ scope: "local" }); } catch (_) {}
+      setSignedIn(null);
+    }
+
     async function requireActiveEmailSession() {
-      let session = null;
-      try {
-        const { data, error } = await authClient.auth.getSession();
-        if (error) throw error;
-        session = data.session;
-      } catch (_) {}
+      const { data, error } = await authClient.auth.getSession();
+      if (error) {
+        // 세션 조회 자체가 실패한 경우는 일시 오류일 수 있으므로 저장된 세션을 지우지 않습니다.
+        throw new Error("auth_check_failed");
+      }
+      const session = data?.session;
       if (!session?.access_token) {
-        try { await authClient.auth.signOut({ scope: "local" }); } catch (_) {}
-        setSignedIn(null);
+        await clearLocalAuthSession();
         throw new Error("session_expired");
       }
-      try {
-        const { data, error } = await authClient.auth.getUser(session.access_token);
-        if (error || !data?.user || data.user.id !== session.user?.id) throw error || new Error("invalid_user");
-      } catch (_) {
-        try { await authClient.auth.signOut({ scope: "local" }); } catch (_) {}
-        setSignedIn(null);
+      const { data: userData, error: userError } = await authClient.auth.getUser(session.access_token);
+      if (userError) {
+        if (isDefinitiveAuthFailure(userError)) {
+          await clearLocalAuthSession();
+          throw new Error("session_expired");
+        }
+        // 네트워크·서버 오류 등은 로그인 상태를 유지하고 재시도할 수 있게 합니다.
+        throw new Error("auth_check_failed");
+      }
+      if (!userData?.user || userData.user.id !== session.user?.id) {
+        await clearLocalAuthSession();
         throw new Error("session_expired");
       }
       return session;
@@ -3590,11 +3607,14 @@
         resumeCheckRunning = true;
         try {
           const { data: userData, error: userError } = await authClient.auth.getUser();
-          if (userError || !userData?.user) {
-            pinVerifiedUserId = null;
-            try { await authClient.auth.signOut({ scope: "local" }); } catch (_) {}
-            setSignedIn(null);
+          if (userError) {
+            if (isDefinitiveAuthFailure(userError)) await clearLocalAuthSession();
+            // 일시 오류에서는 세션과 PIN 인증 상태를 유지합니다. 다음 복귀 시 다시 확인합니다.
+            return;
           }
+          if (!userData?.user) await clearLocalAuthSession();
+        } catch (error) {
+          console.warn("복귀 시 인증 확인 실패(세션 유지)", error);
         } finally {
           resumeCheckRunning = false;
         }
