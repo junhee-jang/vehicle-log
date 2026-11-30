@@ -307,13 +307,13 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px; justify-content: stretch; align-items: stretch;
     }
-    /* PC 메인 메뉴는 11.jpg 참고: 카드 크기를 키우고 좌우·상하 간격을 균형 있게 배치 */
+    /* PC 메인 메뉴는 11.jpg 참고: 카드 영역을 넓히고 행 간격을 조정 */
     @media(min-width: 521px) {
       .home-menu-grid {
-        width: 88%;
-        grid-template-columns: repeat(2, 41.5%);
+        width: max(760px, min(1000px, calc(100vw - 80px)));
+        grid-template-columns: repeat(2, 35%);
         column-gap: 0;
-        row-gap: 100px;
+        row-gap: 80px;
         justify-content: space-between;
       }
     }
