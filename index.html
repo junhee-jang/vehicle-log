@@ -307,6 +307,16 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px; justify-content: stretch; align-items: stretch;
     }
+    /* PC 메인 메뉴는 11.jpg 참고 배치: 카드 사이를 넓히고 두 줄 간격을 확보 */
+    @media(min-width: 521px) {
+      .home-menu-grid {
+        width: 84%;
+        grid-template-columns: repeat(2, 35%);
+        column-gap: 0;
+        row-gap: 100px;
+        justify-content: space-between;
+      }
+    }
     .home-menu-card {
       position: relative; display: flex; flex-direction: column;
       justify-content: space-between; align-items: stretch;
