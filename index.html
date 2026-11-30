@@ -4415,6 +4415,18 @@
     window.addEventListener("popstate", () => {
       if (!appHistoryInitialized) return;
 
+      // 이전 진단 버전에서 방문 기록에 남은 backdiag 쿼리를 주소창에서 정리합니다.
+      // 현재 화면/히스토리 상태는 유지하고 진단용 매개변수만 제거합니다.
+      const currentUrl = new URL(window.location.href);
+      if (currentUrl.searchParams.has("backdiag")) {
+        currentUrl.searchParams.delete("backdiag");
+        window.history.replaceState(
+          window.history.state,
+          "",
+          currentUrl.pathname + currentUrl.search + currentUrl.hash
+        );
+      }
+
       // 뒤로가기 후 앱 기록으로 복귀한 이벤트입니다.
       // 먼저 브라우저 기록 복귀를 끝낸 다음 종료 팝업을 열어야
       // history.forward()에 의해 네이티브 dialog가 자동으로 닫히지 않습니다.
