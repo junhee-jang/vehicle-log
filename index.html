@@ -307,15 +307,23 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px; justify-content: stretch; align-items: stretch;
     }
-    /* PC 메인 메뉴는 11.jpg 참고: 카드 크기는 유지하고 열 간격을 줄임 */
+    /* PC 메인 메뉴: 모바일 메뉴의 균형감은 살리고 PC 폭에 맞게 카드 크기 조정 */
     @media(min-width: 521px) {
       .home-menu-grid {
-        width: max(760px, min(1000px, calc(100vw - 80px)));
-        grid-template-columns: repeat(2, 43%);
-        column-gap: 0;
+        width: 100%;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 28px;
         row-gap: 100px;
-        justify-content: space-between;
+        justify-content: stretch;
       }
+      .home-menu-card {
+        aspect-ratio: 1.2 / 1;
+        padding: 17px 18px 14px;
+        border-radius: 19px;
+      }
+      .home-menu-title { font-size: clamp(19px, 1.8vw, 22px); }
+      .home-menu-image { width: 58%; max-width: 140px; max-height: 64px; }
+      .home-menu-external { left: 18px; bottom: 15px; }
     }
     .home-menu-card {
       position: relative; display: flex; flex-direction: column;
