@@ -52,6 +52,7 @@
       messageOk.textContent = "삭제";
       messageOk.onclick = () => { messageDialog.close(); resolve(true); };
       messageCancel.onclick = () => { messageDialog.close(); resolve(false); };
+      messageDialog.addEventListener("cancel", () => resolve(false), { once: true });
       if (!messageDialog.open) messageDialog.showModal();
     });
   }
@@ -68,6 +69,7 @@
         resolve(value || null);
       };
       $("weightVehicleAddCancel").onclick = () => { dialog.close(); resolve(null); };
+      dialog.addEventListener("cancel", () => resolve(null), { once: true });
       dialog.showModal();
       requestAnimationFrame(() => input.focus());
     });
@@ -365,6 +367,10 @@
     const date = checkDate.value;
     if (!plate || !date) {
       showMessage("삭제할 차량번호와 점검 날짜를 선택해 주세요.");
+      return;
+    }
+    if (!ctx.client || !ctx.teamId) {
+      showMessage("로그인 및 팀 정보를 확인한 후 삭제해 주세요.");
       return;
     }
     const confirmed = await askConfirmation(date + " · " + plate + " 차량의 입력 내용과 저장된 점검 기록을 삭제할까요?");
