@@ -865,6 +865,31 @@
 @media(max-width:650px){#weightInputPanel .weight-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#weightInputPanel #weightPressureWrap{grid-column:2}}
 #weightInputPanel .weight-form-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.9fr) minmax(0,1.05fr) minmax(0,.85fr);gap:8px;align-items:end}#weightInputPanel .weight-field{min-width:0}#weightInputPanel .weight-field label{font-size:13px;line-height:1.25;margin-bottom:6px;white-space:nowrap}#weightInputPanel .weight-field input,#weightInputPanel .weight-field select{width:100%;min-width:0;height:40px;padding:0 7px;font-size:13px}#weightInputPanel .weight-input-vehicle-row{display:flex;gap:4px;align-items:center;min-width:0}#weightInputPanel .weight-input-vehicle-row select{flex:1 1 auto;min-width:0;padding-right:18px}#weightInputPanel .weight-plate-add{flex:0 0 34px;width:34px;height:40px;padding:0}#weightInputPanel #weightRentalType{max-width:4.5em}#weightInputPanel #weightPressureWrap{grid-column:2 / 5}#weightInputPanel .weight-pressure{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;gap:0;align-items:stretch;height:40px;min-height:40px}#weightInputPanel .weight-pressure button,#weightInputPanel .weight-pressure input{height:40px;min-height:40px;box-sizing:border-box;margin:0}#weightInputPanel .weight-pressure button{display:flex;align-items:center;justify-content:center;padding:0;line-height:1;border:0;border-radius:0;box-shadow:none;outline:0}#weightInputPanel .weight-pressure input{padding:0;border:0!important;box-shadow:none!important;outline:0!important;border-radius:0!important}#weightInputPanel .weight-pressure button:focus,#weightInputPanel .weight-pressure button:focus-visible{outline:0!important;box-shadow:none!important}@media(max-width:650px){#weightInputPanel .weight-form-grid{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:9px}#weightInputPanel #weightPressureWrap{grid-column:1 / -1}#weightInputPanel #weightRentalType{max-width:5em}}
   #weightInputPanel .weight-form-grid>.weight-field:nth-child(1){grid-column:1 / 3}#weightInputPanel .weight-form-grid>.weight-field:nth-child(2){grid-column:3 / 5}#weightInputPanel .weight-form-grid>.weight-field:nth-child(3){grid-column:1 / 2}#weightInputPanel .weight-form-grid>.weight-field:nth-child(4){grid-column:2 / 3}#weightInputPanel .weight-form-grid>.weight-field:nth-child(5){grid-column:3 / 5}@media(max-width:650px){#weightInputPanel .weight-form-grid>.weight-field:nth-child(1){grid-column:1}#weightInputPanel .weight-form-grid>.weight-field:nth-child(2){grid-column:2}#weightInputPanel .weight-form-grid>.weight-field:nth-child(3){grid-column:1}#weightInputPanel .weight-form-grid>.weight-field:nth-child(4){grid-column:2}#weightInputPanel .weight-form-grid>.weight-field:nth-child(5){grid-column:1 / -1}}
+  
+/* 최종 점검정보 배치: 2행에 차량번호·임차구분·축압값을 한 줄로 배치 */
+#weightInputPanel .weight-form-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,.7fr) minmax(0,1.1fr);gap:8px;align-items:end}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(1){grid-column:1 / 3}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(2){grid-column:3 / 4}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(3){grid-column:1 / 2}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(4){grid-column:2 / 3}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(5){grid-column:3 / 4}
+#weightInputPanel .weight-field label{font-size:12px;white-space:nowrap;line-height:1.2}
+#weightInputPanel .weight-field input,#weightInputPanel .weight-field select{height:38px;min-height:38px;font-size:12px;padding:0 5px}
+#weightInputPanel .weight-input-vehicle-row{gap:3px}
+#weightInputPanel .weight-input-vehicle-row select{padding-right:14px}
+#weightInputPanel .weight-plate-add{flex:0 0 28px;width:28px;height:38px;min-height:38px;font-size:18px}
+#weightInputPanel #weightRentalType{max-width:none;width:100%}
+#weightInputPanel .weight-pressure{height:38px;min-height:38px;grid-template-columns:27px minmax(0,1fr) 27px}
+#weightInputPanel .weight-pressure button,#weightInputPanel .weight-pressure input{height:38px;min-height:38px}
+#weightInputPanel .weight-pressure button{font-size:18px}
+#weightInputPanel .weight-pressure input{font-size:12px}
+@media(max-width:650px){#weightInputPanel .weight-form-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,.7fr) minmax(0,1.1fr);gap:6px}#weightInputPanel .weight-form-grid>.weight-field:nth-child(1){grid-column:1 / 3}#weightInputPanel .weight-form-grid>.weight-field:nth-child(2){grid-column:3}#weightInputPanel .weight-form-grid>.weight-field:nth-child(3){grid-column:1}#weightInputPanel .weight-form-grid>.weight-field:nth-child(4){grid-column:2}#weightInputPanel .weight-form-grid>.weight-field:nth-child(5){grid-column:3}#weightInputPanel .weight-field label{font-size:11px}#weightInputPanel .weight-input-vehicle-row{gap:2px}#weightInputPanel .weight-plate-add{flex-basis:24px;width:24px}#weightInputPanel .weight-pressure{grid-template-columns:23px minmax(0,1fr) 23px}}
+/* 복사 이미지의 요약 정보는 한 줄·큰 글씨·칸 구분선 */
+.weight-summary-meta{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:0;font-size:18px;line-height:1.35}
+.weight-summary-meta span{padding:9px 7px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.weight-summary-meta span+span{border-left:1px solid #46515e}
+@media(max-width:650px){.weight-summary-meta{font-size:12px}.weight-summary-meta span{padding:8px 3px}}
+
   </style>
 </head>
 <body class="login-required">
