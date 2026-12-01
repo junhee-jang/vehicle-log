@@ -399,32 +399,37 @@
   }
 
   function buildImage(source, heading) {
-    const width = 1080, margin = 20, metaH = 62, tableHeadH = 42, rowH = 42, sectionGap = 18;
-    const sectionHeights = source.map(record => metaH + tableHeadH + Math.max(1, Number(record.axle_count || 3)) * rowH + 45 + sectionGap);
-    const height = margin + 54 + sectionHeights.reduce((sum, value) => sum + value, 0) + margin;
+    const width = 840, margin = 24, titleH = 58, metaH = 72, tableHeadH = 84, sectionGap = 24;
+    const sectionHeights = source.map(record => {
+      const count = Number(record.axle_count || 3);
+      const rowH = (width - tableHeadH) / (count + 1);
+      return metaH + tableHeadH + (count + 1) * rowH + 56 + sectionGap;
+    });
+    const height = margin + titleH + sectionHeights.reduce((sum, value) => sum + value, 0) + margin;
     const canvas = document.createElement("canvas");
     canvas.width = width; canvas.height = height;
     const c = canvas.getContext("2d");
     c.fillStyle = "#f2f5f7"; c.fillRect(0, 0, width, height);
-    c.fillStyle = "#17212d"; c.font = "bold 34px sans-serif"; c.textAlign = "left";
-    c.fillText(heading, margin, margin + 34);
-    let y = margin + 54;
+    c.fillStyle = "#17212d"; c.font = "bold 42px sans-serif"; c.textAlign = "left";
+    c.fillText(heading, margin, margin + 40);
+    let y = margin + titleH;
     source.forEach(record => {
       const count = Number(record.axle_count || 3), sums = recordTotals(record);
+      const rowH = (width - tableHeadH) / (count + 1);
       const meta = [
         (record.check_date ? record.check_date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, "$1년 $2월 $3일") : "점검일 미입력"),
         count + "축",
         record.rental_type || "임차",
         record.vehicle_number || "차량번호 미입력"
       ];
-      const widths = [width * .36, width * .13, width * .17, width * .34];
+      const widths = [width * .34, width * .14, width * .16, width * .36];
       let x = 0;
       meta.forEach((value, i) => {
         c.fillStyle = i % 2 ? "#e6ebf0" : "#fff";
         c.fillRect(x, y, widths[i], metaH);
-        if (i) { c.strokeStyle = "#aeb9c7"; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y + 7); c.lineTo(x, y + metaH - 7); c.stroke(); }
-        c.fillStyle = "#17212d"; c.font = "bold 25px sans-serif"; c.textAlign = "center";
-        c.fillText(value, x + widths[i] / 2, y + 38, widths[i] - 12);
+        if (i) { c.strokeStyle = "#aeb9c7"; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y + 8); c.lineTo(x, y + metaH - 8); c.stroke(); }
+        c.fillStyle = "#17212d"; c.font = "bold 26px sans-serif"; c.textAlign = "center";
+        c.fillText(value, x + widths[i] / 2, y + 44, widths[i] - 12);
         x += widths[i];
       });
       y += metaH;
@@ -433,9 +438,9 @@
       let cx = 0;
       headers.forEach((value, i) => {
         c.fillStyle = "#dce3e9"; c.fillRect(cx, y, colWidths[i], tableHeadH);
-        c.strokeStyle = "#b8c2cc"; c.lineWidth = 1; c.strokeRect(cx, y, colWidths[i], tableHeadH);
-        c.fillStyle = "#263342"; c.font = "bold 20px sans-serif"; c.textAlign = i ? "right" : "center";
-        c.fillText(value, i ? cx + colWidths[i] - 18 : cx + colWidths[i] / 2, y + 28);
+        c.strokeStyle = "#aeb9c7"; c.lineWidth = 2; c.strokeRect(cx, y, colWidths[i], tableHeadH);
+        c.fillStyle = "#263342"; c.font = "bold 34px sans-serif"; c.textAlign = "center";
+        c.fillText(value, cx + colWidths[i] / 2, y + tableHeadH / 2 + 12);
         cx += colWidths[i];
       });
       y += tableHeadH;
@@ -445,16 +450,18 @@
         cx = 0;
         values.forEach((value, j) => {
           c.fillStyle = "#fff"; c.fillRect(cx, y, colWidths[j], rowH);
-          c.strokeStyle = "#cbd3db"; c.lineWidth = 1; c.strokeRect(cx, y, colWidths[j], rowH);
-          c.fillStyle = "#263342"; c.font = "20px sans-serif"; c.textAlign = j ? "right" : "center";
-          c.fillText(value, j ? cx + colWidths[j] - 18 : cx + colWidths[j] / 2, y + 28);
+          c.strokeStyle = "#cbd3db"; c.lineWidth = 2; c.strokeRect(cx, y, colWidths[j], rowH);
+          c.fillStyle = "#263342";
+          c.font = j === 0 ? "bold 36px sans-serif" : "30px sans-serif";
+          c.textAlign = "center";
+          c.fillText(value, cx + colWidths[j] / 2, y + rowH / 2 + 11);
           cx += colWidths[j];
         });
         y += rowH;
       }
-      c.fillStyle = "#17212d"; c.font = "bold 22px sans-serif"; c.textAlign = "right";
-      c.fillText("총중량  " + fmt(sums.total) + " kg", width - margin, y + 27);
-      y += 45 + sectionGap;
+      c.fillStyle = "#17212d"; c.font = "bold 28px sans-serif"; c.textAlign = "right";
+      c.fillText("총중량  " + fmt(sums.total) + " kg", width - margin, y + 38);
+      y += 56 + sectionGap;
     });
     return canvas;
   }
