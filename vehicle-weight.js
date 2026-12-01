@@ -205,6 +205,7 @@
       if (data) {
         axleCount.value = String(data.axle_count);
         pressureInput.value = String(data.axle_pressure ?? 70);
+        $("weightRentalType").value = data.rental_type || "임차";
         wheels = data.wheel_weights && typeof data.wheel_weights === "object" ? data.wheel_weights : {};
         saveStatus.textContent = "기존 기록을 불러왔습니다. 수정 후 저장할 수 있습니다.";
       } else {
@@ -245,6 +246,7 @@
         check_date: date,
         axle_count: count,
         axle_pressure: pressure,
+        rental_type: $("weightRentalType").value || "임차",
         wheel_weights: wheels,
         created_by: ctx.userId,
         updated_at: new Date().toISOString()
@@ -348,9 +350,9 @@
       c.fillStyle = "#fff"; c.strokeStyle = "#d7dde4"; c.lineWidth = 1;
       c.beginPath(); c.roundRect(28, y, width - 56, blockHeight - 16, 14); c.fill(); c.stroke();
       c.fillStyle = "#17212d"; c.font = "bold 22px sans-serif";
-      c.fillText(record.vehicle_number + "  ·  " + record.check_date, 52, y + 34);
+      c.fillText(record.check_date + "  ·  " + record.axle_count + "축  ·  " + (record.rental_type || "임차") + "  ·  " + record.vehicle_number, 52, y + 34);
       c.fillStyle = "#627080"; c.font = "15px sans-serif";
-      c.fillText(record.axle_count + "축 차량" + (record.axle_count === 5 ? "  ·  축압값 " + (record.axle_pressure ?? 70) : ""), 54, y + 60);
+      c.fillText(record.axle_count === 5 ? "축압값 " + (record.axle_pressure ?? 70) : "축압값 해당 없음", 54, y + 60);
       const x = [55, 255, 465, 680];
       c.fillStyle = "#657180"; c.font = "bold 14px sans-serif";
       ["축", "좌측", "우측", "축 합계"].forEach((label, i) => c.fillText(label, x[i], y + 91));
@@ -396,6 +398,7 @@
         check_date: checkDate.value || today(),
         axle_count: Number(axleCount.value),
         axle_pressure: Number(axleCount.value) === 5 ? Number(pressureInput.value || 70) : null,
+        rental_type: $("weightRentalType").value || "임차",
         wheel_weights: wheels
       }];
       await exportImage(draft, "차량 중량 점검표");
@@ -412,6 +415,7 @@
         check_date: checkDate.value || today(),
         axle_count: Number(axleCount.value),
         axle_pressure: Number(axleCount.value) === 5 ? Number(pressureInput.value || 70) : null,
+        rental_type: $("weightRentalType").value || "임차",
         wheel_weights: wheels
       }];
       await exportImage(draft, "차량 중량 점검표", true);
