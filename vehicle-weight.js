@@ -130,7 +130,7 @@
     if (meta) {
       meta.replaceChildren();
       [
-        (checkDate.value || "미선택") + " 점검",
+        (checkDate.value ? checkDate.value.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, "$1년 $2월 $3일") : "점검일 미선택"),
         Number(axleCount.value) + "축",
         $("weightRentalType").value || "임차",
         vehicleSelect.value || "미입력"
@@ -405,7 +405,7 @@
     source.forEach(record => {
       const count = Number(record.axle_count || 3), sums = recordTotals(record);
       const meta = [
-        (record.check_date || "점검일 미입력") + " 점검",
+        (record.check_date ? record.check_date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, "$1년 $2월 $3일") : "점검일 미입력"),
         count + "축",
         record.rental_type || "임차",
         record.vehicle_number || "차량번호 미입력"
