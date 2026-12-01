@@ -585,17 +585,21 @@
       try { savedDate = localStorage.getItem("vehicleWeightLastCheckDate") || ""; } catch (_) {}
       checkDate.value = validDate(savedDate) ? savedDate : today();
     }
-    renderInput();
     if (!ctx.teamId || !ctx.client) {
+      wheels = readDraft();
+      renderInput();
       $("weightSaveStatus").textContent = "차량 데이터 로딩 중입니다. 잠시 후 다시 열어 주세요.";
       return;
     }
     await fillVehicleSelects();
     if (!vehicleSelect.value) setDefaultPlate();
     initYearOptions();
+
+    // 서버 조회 전 마지막으로 확인한 입력값을 즉시 복원해 타이어 버튼이
+    // 회색으로 잠깐 표시되는 현상을 막고, 조회 완료 후 서버 값을 최종 반영합니다.
+    wheels = readDraft();
     renderInput();
     await loadInputRecord();
-    renderInput();
     await refreshRecords();
   };
 
