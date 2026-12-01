@@ -132,13 +132,13 @@
   });
   function adjustPressure(delta) {
     const current = Number(pressureInput.value || 70);
-    pressureInput.value = String(Math.max(0, Math.min(200, Math.round((current + delta) / 10) * 10)));
+    pressureInput.value = String(Math.max(0, Math.round((current + delta) / 10) * 10));
   }
   $("weightPressureMinus").addEventListener("click", () => adjustPressure(-10));
   $("weightPressurePlus").addEventListener("click", () => adjustPressure(10));
   pressureInput.addEventListener("change", () => {
     const value = Number(pressureInput.value);
-    pressureInput.value = String(!Number.isFinite(value) || value < 0 ? 70 : Math.max(0, Math.min(200, Math.round(value / 10) * 10)));
+    pressureInput.value = String(!Number.isFinite(value) || value < 0 ? 70 : Math.max(0, Math.round(value / 10) * 10));
   });
 
   async function vehicleNumbers() {
