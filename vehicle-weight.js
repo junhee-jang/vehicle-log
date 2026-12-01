@@ -581,23 +581,6 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
-  $("weightCopyImageButton").addEventListener("click", async () => {
-    try {
-      const draft = [{
-        vehicle_number: vehicleSelect.value || "차량 미선택",
-        check_date: checkDate.value || today(),
-        axle_count: Number(axleCount.value),
-        axle_pressure: Number(axleCount.value) === 5 ? Number(pressureInput.value || 70) : null,
-        rental_type: $("weightRentalType").value || "임차",
-        wheel_weights: wheels
-      }];
-      await exportImage(draft, "차량 중량 점검표");
-      saveStatus.textContent = "표 이미지를 클립보드에 복사했습니다.";
-    } catch (error) {
-      console.error(error);
-      showMessage("이미지 복사를 지원하지 않는 브라우저입니다. '이미지 저장'을 이용해 주세요.");
-    }
-  });
   $("weightDownloadImageButton").addEventListener("click", async () => {
     try {
       const draft = [{
@@ -609,15 +592,11 @@
         wheel_weights: wheels
       }];
       await exportImage(draft, "차량 중량 점검표", true);
-    } catch (error) { console.error(error); showMessage("이미지를 저장하지 못했습니다."); }
-  });
-  $("weightQueryCopyButton").addEventListener("click", async () => {
-    try { await exportImage(records, "차량 중량 기록"); }
-    catch (error) { console.error(error); showMessage("이미지 복사를 지원하지 않는 브라우저입니다. '조회표 이미지 저장'을 이용해 주세요."); }
+    } catch (error) { console.error(error); showMessage("이미지를 공유하지 못했습니다."); }
   });
   $("weightQueryDownloadButton").addEventListener("click", async () => {
     try { await exportImage(records, "차량 중량 기록", true); }
-    catch (error) { console.error(error); showMessage("이미지를 저장하지 못했습니다."); }
+    catch (error) { console.error(error); showMessage("이미지를 공유하지 못했습니다."); }
   });
 
   $("weightSaveButton").addEventListener("click", saveRecord);
