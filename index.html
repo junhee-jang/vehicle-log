@@ -949,6 +949,23 @@
 #weightInputPanel .weight-form-grid>.weight-field input,#weightInputPanel .weight-form-grid>.weight-field select{width:100%;min-width:0;box-sizing:border-box}
 #weightInputPanel .weight-pressure{grid-template-columns:20px minmax(0,1fr) 20px!important;gap:0!important;min-width:0!important}
 #weightInputPanel .weight-pressure button{width:20px!important;min-width:20px!important}
+
+/* 차량제원 입력 최종 2행 배치: 차량번호 5/12, 임차 4/12, 축압 3/12 */
+#weightInputPanel .weight-form-grid{display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr))!important;gap:6px!important;align-items:end!important}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(1){grid-column:1/7!important}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(2){grid-column:7/13!important}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(3){grid-column:1/6!important}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(4){grid-column:6/10!important}
+#weightInputPanel #weightPressureWrap{grid-column:10/13!important;min-width:0!important}
+#weightInputPanel .weight-form-grid>.weight-field{min-width:0!important}
+#weightInputPanel .weight-form-grid>.weight-field label{white-space:nowrap!important;overflow:visible!important}
+#weightInputPanel .weight-form-grid>.weight-field input,#weightInputPanel .weight-form-grid>.weight-field select{width:100%;min-width:0;box-sizing:border-box}
+#weightInputPanel .weight-input-vehicle-row{min-width:0!important;gap:3px!important}
+#weightInputPanel .weight-input-vehicle-row select{min-width:0!important;flex:1 1 0!important}
+#weightInputPanel .weight-plate-add{flex:0 0 24px!important;width:24px!important;min-width:24px!important}
+#weightInputPanel .weight-pressure{display:grid!important;grid-template-columns:20px minmax(0,1fr) 20px!important;gap:0!important;min-width:0!important}
+#weightInputPanel .weight-pressure button{width:20px!important;min-width:20px!important}
+#weightInputPanel #weightPressureWrap[hidden]{display:none!important}
 </style>
 </head>
 <body class="login-required">
@@ -4678,6 +4695,6 @@
     });
   })();
 </script>
-<script src="vehicle-weight.js?v=1"></script>
+<script src="vehicle-weight.js?v=2"></script>
 </body>
 </html>
