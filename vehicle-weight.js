@@ -69,7 +69,7 @@
   function renderInput() {
     const count = Number(axleCount.value || 3);
     const hasPressure = count === 5;
-    pressureWrap.hidden = !hasPressure;
+    pressureWrap.hidden = false;
     pressureInput.disabled = !hasPressure;
     $("weightPressureMinus").disabled = !hasPressure;
     $("weightPressurePlus").disabled = !hasPressure;
@@ -145,7 +145,7 @@
       const pressureRow = document.createElement("tr");
       const pressureTitle = document.createElement("td");
       pressureTitle.colSpan = 3;
-      pressureTitle.textContent = "축압값";
+      pressureTitle.textContent = "축 압값";
       const pressureValue = document.createElement("td");
       pressureValue.textContent = fmt(Number(pressureInput.value || 70));
       pressureValue.style.fontWeight = "800";
@@ -153,7 +153,7 @@
       summaryBody.appendChild(pressureRow);
     }
     totalLabel.textContent = fmt(data.total) + " kg" +
-      (Number(axleCount.value) === 5 ? " · 축압값 " + fmt(Number(pressureInput.value || 70)) : "");
+      (Number(axleCount.value) === 5 ? " · 축 압값 " + fmt(Number(pressureInput.value || 70)) : "");
   }
 
   function openTireDialog(axle, side) {
@@ -291,7 +291,7 @@
     }
     const pressure = count === 5 ? Number(pressureInput.value || 70) : null;
     if (count === 5 && (!Number.isInteger(pressure) || pressure < 0 || pressure % 10 !== 0)) {
-      alert("축압값은 10단위로 입력해 주세요.");
+      alert("축 압값은 10단위로 입력해 주세요.");
       return;
     }
     const button = $("weightSaveButton");
@@ -592,4 +592,10 @@
     renderInput();
     await refreshRecords();
   };
+
+  // 인증 완료 후 차량제원 화면이 새로고침으로 복원된 경우 초기화를 이어서 실행합니다.
+  if (window.__vehicleWeightPendingOpen) {
+    window.__vehicleWeightPendingOpen = false;
+    window.vehicleWeightOpen();
+  }
 })();
