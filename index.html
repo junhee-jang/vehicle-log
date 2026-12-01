@@ -927,6 +927,15 @@
  #weightInputPanel .weight-pressure button{width:22px;min-width:22px}
 }
 
+
+/* 차량 제원 입력: 축압은 임차구분 폭으로 같은 줄에 배치하고, 3축이면 완전히 숨깁니다. */
+#weightInputPanel .weight-form-grid{grid-template-columns:repeat(6,minmax(0,1fr));}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(3){grid-column:1 / 3;}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(4){grid-column:3 / 4;}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(5){grid-column:4 / 5;}
+#weightInputPanel #weightPressureWrap[hidden]{display:none!important;}
+#weightInputPanel .weight-truck .weight-axle-row .weight-tire{display:block!important;visibility:visible!important;opacity:1!important;min-width:0;min-height:58px;color:#f4f7fa!important;}
+#weightInputPanel .weight-truck .weight-axle-row{grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr)!important;}
 </style>
 </head>
 <body class="login-required">
