@@ -4473,16 +4473,7 @@
             const routeCell = "<td colspan='6' x:MergeAcross='5' align='center' valign='middle' style='" + routeStyle + "'>" + route + "</td>";
             return "<tr>" + dateCell + normalCells + routeCell + "</tr>";
           }).join("");
-          const html = "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:x='urn:schemas-microsoft-com:office:excel' xmlns='http://www.w3.org/TR/REC-html40'><head><meta http-equiv='Content-Type' content='text/html; charset=utf-8'><meta name='ProgId' content='Excel.Sheet'><meta name='Generator' content='Microsoft Excel 16'><style><!--table{border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;}td{mso-font-charset:129;}-->
-
-/* 차량 제원 화면 보완 */
-.weight-truck-body{border-color:#79d7b0!important;background:linear-gradient(180deg,#31594d,#223b35)!important;color:#e8fff5!important}
-.weight-tire{border-color:#79d7b0!important;background:linear-gradient(180deg,#31594d,#223b35)!important}
-.weight-tire.has-value{border-color:#a4f0d1!important;background:linear-gradient(180deg,#3b705e,#294b40)!important}
-.weight-summary-table th:first-child,.weight-summary-table td:first-child{background:#263a33;color:#b7efd8;font-weight:800}
-.weight-delete{border:1px solid #76504f!important;background:#382827!important;color:#ffd9d6!important}
-.weight-message-text{margin:0;color:#dce4ec;font-size:13px;line-height:1.55;white-space:pre-line}
-</style></head><body><table border='0' cellpadding='0' cellspacing='0'><!--StartFragment-->" + htmlRows + "<!--EndFragment--></table></body></html>";
+          const html = "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:x='urn:schemas-microsoft-com:office:excel' xmlns='http://www.w3.org/TR/REC-html40'><head><meta http-equiv='Content-Type' content='text/html; charset=utf-8'><meta name='ProgId' content='Excel.Sheet'><meta name='Generator' content='Microsoft Excel 16'><style><!--table{border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;}td{mso-font-charset:129;}--></style></head><body><table border='0' cellpadding='0' cellspacing='0'><!--StartFragment-->" + htmlRows + "<!--EndFragment--></table></body></html>";
           const item = new ClipboardItem({
             "text/html": new Blob([html], { type: "text/html" }),
             "text/plain": new Blob([text], { type: "text/plain" })
