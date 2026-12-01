@@ -22,7 +22,6 @@
 
   let wheels = {};
   let activeTire = null;
-  let queryMode = "vehicle";
   let records = [];
   let inputLoadSequence = 0;
   const draftKey=()=> "vehicleWeightDraft:"+[vehicleSelect.value||defaultPlateByAxle[Number(axleCount.value)||3],checkDate.value||"",axleCount.value||"3"].join(":");
@@ -274,8 +273,9 @@
     const grouped = await vehicleNumbersByAxle(), axleSelect=$("weightQueryAxle"), select=$("weightQueryVehicle");
     const previous=select.value, count=Number(axleSelect.value||3);
     select.replaceChildren();
-    (grouped[count]||[]).forEach(number=>{const option=document.createElement("option");option.value=number;option.textContent=number;select.appendChild(option);});
-    if(select.options.length) select.value=[...select.options].some(option=>option.value===previous)?previous:(grouped[count].includes(resolvePlate(defaultPlateByAxle[count]))?resolvePlate(defaultPlateByAxle[count]):select.options[0].value);
+    const hiddenQueryPlates = count === 3 ? new Set(["142우2185", "181나3704"]) : new Set();
+    (grouped[count]||[]).filter(number=>!hiddenQueryPlates.has(number)).forEach(number=>{const option=document.createElement("option");option.value=number;option.textContent=number;select.appendChild(option);});
+    if(select.options.length) select.value=[...select.options].some(option=>option.value===previous)?previous:select.options[0].value;
     renderInputVehicleOptions(grouped);
   }
 
@@ -444,13 +444,12 @@
     status.textContent = "조회 중…";
     try {
       let query = ctx.client.from("vehicle_weight_checks").select("*").eq("team_id", ctx.teamId);
-      if (queryMode === "vehicle") {
-        if ($("weightQueryAxle").value) query = query.eq("axle_count", Number($("weightQueryAxle").value));
-        if ($("weightQueryVehicle").value) query = query.eq("vehicle_number", $("weightQueryVehicle").value);
-      } else {
-        const year = $("weightQueryYear").value;
-        if (year) query = query.gte("check_date", year + "-01-01").lte("check_date", year + "-12-31");
-      }
+      const axle = $("weightQueryAxle").value;
+      const plate = $("weightQueryVehicle").value;
+      const year = $("weightQueryYear").value;
+      if (axle) query = query.eq("axle_count", Number(axle));
+      if (plate) query = query.eq("vehicle_number", plate);
+      if (year) query = query.gte("check_date", year + "-01-01").lte("check_date", year + "-12-31");
       const { data, error } = await query.order("check_date", { ascending: false }).order("vehicle_number", { ascending: true });
       if (error) throw error;
       records = data || [];
@@ -613,11 +612,11 @@
     } catch (error) { console.error(error); showMessage("이미지를 저장하지 못했습니다."); }
   });
   $("weightQueryCopyButton").addEventListener("click", async () => {
-    try { await exportImage(records, queryMode === "year" ? "연도별 차량 중량 기록" : "차량별 중량 기록"); }
+    try { await exportImage(records, "차량 중량 기록"); }
     catch (error) { console.error(error); showMessage("이미지 복사를 지원하지 않는 브라우저입니다. '조회표 이미지 저장'을 이용해 주세요."); }
   });
   $("weightQueryDownloadButton").addEventListener("click", async () => {
-    try { await exportImage(records, queryMode === "year" ? "연도별 차량 중량 기록" : "차량별 중량 기록", true); }
+    try { await exportImage(records, "차량 중량 기록", true); }
     catch (error) { console.error(error); showMessage("이미지를 저장하지 못했습니다."); }
   });
 
@@ -641,17 +640,6 @@
     if (mode === "query") refreshRecords();
   }));
 
-  document.querySelectorAll("[data-weight-query]").forEach(button => button.addEventListener("click", () => {
-    queryMode = button.dataset.weightQuery;
-    document.querySelectorAll("[data-weight-query]").forEach(item => {
-      const active = item === button;
-      item.classList.toggle("active", active);
-      item.setAttribute("aria-pressed", String(active));
-    });
-    $("weightQueryVehicleWrap").hidden = queryMode !== "vehicle";
-    $("weightQueryYearWrap").hidden = queryMode !== "year";
-    refreshRecords();
-  }));
   $("weightQueryAxle").addEventListener("change", async () => { await fillVehicleSelects(); await refreshRecords(); });
   $("weightQueryVehicle").addEventListener("change", refreshRecords);
   $("weightInputAddVehicle").addEventListener("click", async () => {
