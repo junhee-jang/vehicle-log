@@ -464,18 +464,55 @@
       return;
     }
     const canvas = buildImage(source, heading);
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    const blob = await new Promise(resolve => {
+      if (typeof canvas.toBlob === "function") canvas.toBlob(resolve, "image/png");
+      else resolve(null);
+    });
     if (!blob) throw new Error("image_encode_failed");
-    if (downloadOnly) {
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url; anchor.download = "차량중량점검표.png";
-      document.body.appendChild(anchor); anchor.click(); anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+    const fileName = "차량중량점검표.png";
+    const file = typeof File === "function" ? new File([blob], fileName, { type: "image/png" }) : null;
+    const canShareFile = !!(file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
+
+    // 모바일에서는 PNG 파일 공유 시트를 통해 사진/파일 앱에 저장할 수 있도록 우선 지원한다.
+    if (downloadOnly && canShareFile) {
+      await navigator.share({ files: [file], title: heading });
       return;
     }
-    if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("image_clipboard_unsupported");
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+
+    // 이미지 복사는 지원되는 브라우저에서 기존 클립보드 방식을 우선 사용한다.
+    if (!downloadOnly && navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        return;
+      } catch (error) {
+        console.warn("이미지 클립보드 복사 실패, 공유 방식으로 전환합니다.", error);
+      }
+    }
+
+    // 모바일에서 이미지 클립보드가 막힌 경우 공유 시트를 열어 저장/전달할 수 있게 한다.
+    if (canShareFile) {
+      await navigator.share({ files: [file], title: heading });
+      return;
+    }
+
+    // 공유 기능도 없으면 이미지 자체를 새 탭에 표시해 길게 눌러 저장할 수 있게 한다.
+    const url = URL.createObjectURL(blob);
+    const opened = window.open(url, "_blank");
+    if (opened) {
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      return;
+    }
+
+    // 팝업이 차단된 경우 기존 다운로드 링크를 마지막 대안으로 사용한다.
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.target = "_blank";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
   $("weightCopyImageButton").addEventListener("click", async () => {
