@@ -24,6 +24,9 @@
   let activeTire = null;
   let queryMode = "vehicle";
   let records = [];
+  const draftKey=()=> "vehicleWeightDraft:"+[vehicleSelect.value||defaultPlateByAxle[Number(axleCount.value)||3],checkDate.value||"",axleCount.value||"3"].join(":");
+  const saveDraft=()=>{try{localStorage.setItem(draftKey(),JSON.stringify(wheels));}catch(_){}};
+  const readDraft=()=>{try{return JSON.parse(localStorage.getItem(draftKey())||"{}");}catch(_){return {};}};
 
   const today = () => ctx.today ? ctx.today(new Date()) : new Date().toISOString().slice(0, 10);
   const defaultPlateByAxle = { 3: "006너9866", 5: "91나0921" };
@@ -99,6 +102,7 @@
       });
       diagram.appendChild(row);
     }
+    saveDraft();
     renderSummary();
   }
 
@@ -171,6 +175,7 @@
     wheels[key] ||= {};
     if (raw === "") delete wheels[key][activeTire.side];
     else wheels[key][activeTire.side] = Number(raw);
+    saveDraft();
     tireDialog.close();
     activeTire = null;
     renderInput();
@@ -261,7 +266,7 @@
         wheels = data.wheel_weights && typeof data.wheel_weights === "object" ? data.wheel_weights : {};
         saveStatus.textContent = "기존 기록을 불러왔습니다. 수정 후 저장할 수 있습니다.";
       } else {
-        wheels = {};
+        wheels = readDraft();
         saveStatus.textContent = "새 점검 기록을 입력해 주세요.";
       }
       renderInput();
@@ -387,40 +392,29 @@
   }
 
   function buildImage(source, heading) {
-    const width = 1280;
-    const blockHeight = 190;
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = Math.max(270, 96 + source.length * blockHeight);
-    const c = canvas.getContext("2d");
-    c.fillStyle = "#f2f5f7"; c.fillRect(0, 0, canvas.width, canvas.height);
-    c.fillStyle = "#17212d"; c.fillRect(0, 0, width, 78);
-    c.fillStyle = "#fff"; c.font = "bold 30px sans-serif"; c.fillText(heading, 42, 42);
-    c.fillStyle = "#c5d0dc"; c.font = "16px sans-serif"; c.fillText("차량 중량 점검 기록 · 단위 kg", 44, 70);
-    source.forEach((record, index) => {
-      const y = 90 + index * blockHeight;
-      const sums = recordTotals(record);
-      c.fillStyle = "#fff"; c.strokeStyle = "#d7dde4"; c.lineWidth = 1;
-      c.beginPath(); c.roundRect(28, y, width - 56, blockHeight - 12, 14); c.fill(); c.stroke();
-      c.fillStyle = "#17212d"; c.font = "bold 22px sans-serif";
-      c.fillText(record.check_date + "  ·  " + record.axle_count + "축  ·  " + (record.rental_type || "임차") + "  ·  " + record.vehicle_number, 52, y + 30);
-      c.fillStyle = "#627080"; c.font = "15px sans-serif";
-      c.fillText(record.axle_count === 5 ? "축압값 " + (record.axle_pressure ?? 70) : "축압값 해당 없음", 54, y + 53);
-      const x = [55, 255, 465, 680];
-      c.fillStyle = "#657180"; c.font = "bold 14px sans-serif";
-      ["축", "좌측", "우측", "축 합계"].forEach((label, i) => c.fillText(label, x[i], y + 78));
-      c.strokeStyle = "#e3e8ed"; c.beginPath(); c.moveTo(48, y + 86); c.lineTo(width - 48, y + 86); c.stroke();
-      [220, 430, 650].forEach(vx => { c.beginPath(); c.moveTo(vx, y + 62); c.lineTo(vx, y + 160); c.stroke(); });
-      c.fillStyle = "#263342"; c.font = "16px sans-serif";
-      sums.axles.forEach((item, i) => {
-        const yy = y + 109 + i * 17;
-        c.fillText((i + 1) + "축", x[0], yy);
-        c.fillText(fmt(item.left), x[1], yy);
-        c.fillText(fmt(item.right), x[2], yy);
-        c.fillText(fmt(item.total), x[3], yy);
-      });
-      c.fillStyle = "#176b55"; c.font = "bold 21px sans-serif";
-      c.fillText("총중량  " + fmt(sums.total) + " kg", 920, y + 130);
+    const width=1080, cardW=500, cardH=500, gap=24, margin=28, headerH=100;
+    const columns=source.length===1?1:2, rows=Math.ceil(source.length/columns);
+    const canvas=document.createElement("canvas"); canvas.width=width;
+    canvas.height=Math.max(1080,headerH+margin+rows*(cardH+gap)+margin);
+    const c=canvas.getContext("2d");
+    c.fillStyle="#f2f5f7";c.fillRect(0,0,canvas.width,canvas.height);
+    c.fillStyle="#17212d";c.fillRect(0,0,width,headerH);
+    c.fillStyle="#fff";c.font="bold 30px sans-serif";c.fillText(heading,38,43);
+    c.fillStyle="#c5d0dc";c.font="16px sans-serif";c.fillText("차량 중량 점검 기록 · 단위 kg",40,75);
+    source.forEach((record,index)=>{
+      const col=index%columns,row=Math.floor(index/columns);
+      const x0=columns===1?(width-cardW)/2:margin+col*(cardW+gap),y0=headerH+margin+row*(cardH+gap);
+      const sums=recordTotals(record);
+      c.fillStyle="#fff";c.strokeStyle="#d7dde4";c.lineWidth=2;c.beginPath();c.roundRect(x0,y0,cardW,cardH,18);c.fill();c.stroke();
+      c.fillStyle="#17212d";c.font="bold 19px sans-serif";c.fillText(record.check_date||"점검일 미입력",x0+22,y0+36);
+      c.font="bold 17px sans-serif";c.fillText(record.vehicle_number||"차량번호 미입력",x0+22,y0+66);
+      c.fillStyle="#627080";c.font="14px sans-serif";c.fillText(record.axle_count+"축 · "+(record.rental_type||"임차")+" · 축압 "+(record.axle_count===5?(record.axle_pressure??70):"해당 없음"),x0+22,y0+94);
+      const xs=[x0+26,x0+145,x0+260,x0+374];c.fillStyle="#657180";c.font="bold 14px sans-serif";
+      ["축","좌측","우측","합계"].forEach((t,i)=>c.fillText(t,xs[i],y0+137));
+      c.strokeStyle="#e3e8ed";c.beginPath();c.moveTo(x0+18,y0+151);c.lineTo(x0+cardW-18,y0+151);c.stroke();
+      c.fillStyle="#263342";c.font="16px sans-serif";
+      sums.axles.forEach((item,i)=>{const yy=y0+190+i*48;c.fillText((i+1)+"축",xs[0],yy);c.fillText(fmt(item.left),xs[1],yy);c.fillText(fmt(item.right),xs[2],yy);c.fillText(fmt(item.total),xs[3],yy);});
+      c.fillStyle="#176b55";c.font="bold 21px sans-serif";c.fillText("총중량  "+fmt(sums.total)+" kg",x0+22,y0+cardH-26);
     });
     return canvas;
   }
@@ -485,7 +479,7 @@
   });
 
   $("weightSaveButton").addEventListener("click", saveRecord);
-  checkDate.addEventListener("change", loadInputRecord);
+  checkDate.addEventListener("change", () => { try { localStorage.setItem("vehicleWeightLastCheckDate",checkDate.value); } catch (_) {} loadInputRecord(); });
   checkDate.addEventListener("change", renderSummary);
   vehicleSelect.addEventListener("input", renderSummary);
   $("weightRentalType").addEventListener("change", renderSummary);
@@ -544,7 +538,7 @@
       $("weightSaveStatus").textContent = "차량 데이터 로딩 중입니다. 잠시 후 다시 열어 주세요.";
       return;
     }
-    if (!checkDate.value) checkDate.value = today();
+    if (!checkDate.value) { try { checkDate.value=localStorage.getItem("vehicleWeightLastCheckDate")||today(); } catch (_) { checkDate.value=today(); } }
     await fillVehicleSelects();
     if (!vehicleSelect.value) setDefaultPlate();
     initYearOptions();
