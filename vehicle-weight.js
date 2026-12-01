@@ -26,6 +26,8 @@
   let records = [];
 
   const today = () => ctx.today ? ctx.today(new Date()) : new Date().toISOString().slice(0, 10);
+  const defaultPlateByAxle = { 3: "006너9866", 5: "91나0921" };
+  const setDefaultPlate = () => { vehicleSelect.value = defaultPlateByAxle[Number(axleCount.value)] || ""; };
   const numberOrNull = value => value === "" || value == null ? null : (Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null);
   const fmt = value => value == null ? "—" : Math.round(Number(value)).toLocaleString("ko-KR");
 
@@ -127,8 +129,10 @@
   $("weightTireCancel").addEventListener("click", () => tireDialog.close());
 
   axleCount.addEventListener("change", () => {
+    setDefaultPlate();
     if (Number(axleCount.value) === 5 && !pressureInput.value) pressureInput.value = "70";
     renderInput();
+    loadInputRecord();
   });
   function adjustPressure(delta) {
     const current = Number(pressureInput.value || 70);
@@ -157,20 +161,20 @@
 
   async function fillVehicleSelects() {
     const numbers = await vehicleNumbers();
-    [vehicleSelect, $("weightQueryVehicle")].forEach(select => {
-      const previous = select.value;
-      select.replaceChildren();
-      numbers.forEach(number => {
+    const select = $("weightQueryVehicle");
+    const previous = select.value;
+    select.replaceChildren();
+    [...new Set([...numbers, defaultPlateByAxle[3], defaultPlateByAxle[5]])]
+      .filter(Boolean).sort((a, b) => a.localeCompare(b, "ko")).forEach(number => {
         const option = document.createElement("option");
         option.value = number;
         option.textContent = number;
         select.appendChild(option);
       });
-      if (numbers.length) {
-        select.value = numbers.includes(previous) ? previous :
-          (numbers.includes(ctx.selectedVehicle) ? ctx.selectedVehicle : numbers[0]);
-      }
-    });
+    if (select.options.length) {
+      select.value = [...select.options].some(option => option.value === previous)
+        ? previous : (ctx.selectedVehicle || defaultPlateByAxle[3]);
+    }
   }
 
   async function loadInputRecord() {
@@ -187,8 +191,6 @@
         wheels = data.wheel_weights && typeof data.wheel_weights === "object" ? data.wheel_weights : {};
         saveStatus.textContent = "기존 기록을 불러왔습니다. 수정 후 저장할 수 있습니다.";
       } else {
-        axleCount.value = "3";
-        pressureInput.value = "70";
         wheels = {};
         saveStatus.textContent = "새 점검 기록을 입력해 주세요.";
       }
@@ -457,7 +459,7 @@
     }
     await fillVehicleSelects();
     if (!checkDate.value) checkDate.value = today();
-    if (!vehicleSelect.value && ctx.selectedVehicle) vehicleSelect.value = ctx.selectedVehicle;
+    if (!vehicleSelect.value) setDefaultPlate();
     initYearOptions();
     renderInput();
     await loadInputRecord();
