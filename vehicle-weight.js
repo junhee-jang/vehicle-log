@@ -571,15 +571,18 @@
   });
 
   window.vehicleWeightOpen = async () => {
-    if (!ctx.teamId || !ctx.client) {
-      $("weightSaveStatus").textContent = "차량 데이터 로딩 중입니다. 잠시 후 다시 열어 주세요.";
-      return;
-    }
+    // 화면 골격은 인증/팀 데이터 로딩 여부와 무관하게 먼저 그립니다.
+    // 기존에는 아래 가드가 먼저 실행되어 새로고침 직후 날짜와 타이어 버튼이 빈 채로 남을 수 있었습니다.
     const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value || "") && !Number.isNaN(Date.parse(value + "T00:00:00"));
     if (!validDate(checkDate.value)) {
       let savedDate = "";
       try { savedDate = localStorage.getItem("vehicleWeightLastCheckDate") || ""; } catch (_) {}
       checkDate.value = validDate(savedDate) ? savedDate : today();
+    }
+    renderInput();
+    if (!ctx.teamId || !ctx.client) {
+      $("weightSaveStatus").textContent = "차량 데이터 로딩 중입니다. 잠시 후 다시 열어 주세요.";
+      return;
     }
     await fillVehicleSelects();
     if (!vehicleSelect.value) setDefaultPlate();
