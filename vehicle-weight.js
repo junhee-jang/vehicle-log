@@ -34,6 +34,44 @@
   const setDefaultPlate = () => { vehicleSelect.value = defaultPlateByAxle[Number(axleCount.value)] || ""; };
   const numberOrNull = value => value === "" || value == null ? null : (Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null);
   const fmt = value => value == null ? "—" : Math.round(Number(value)).toLocaleString("ko-KR");
+  const messageDialog = $("weightMessageDialog");
+  const messageText = $("weightMessageText");
+  const messageOk = $("weightMessageOk");
+  const messageCancel = $("weightMessageCancel");
+  function showMessage(message) {
+    messageText.textContent = String(message);
+    messageCancel.hidden = true;
+    messageOk.textContent = "확인";
+    messageOk.onclick = () => messageDialog.close();
+    if (!messageDialog.open) messageDialog.showModal();
+  }
+  function askConfirmation(message) {
+    return new Promise(resolve => {
+      messageText.textContent = String(message);
+      messageCancel.hidden = false;
+      messageOk.textContent = "삭제";
+      messageOk.onclick = () => { messageDialog.close(); resolve(true); };
+      messageCancel.onclick = () => { messageDialog.close(); resolve(false); };
+      if (!messageDialog.open) messageDialog.showModal();
+    });
+  }
+  function requestVehicleNumber() {
+    return new Promise(resolve => {
+      const dialog = $("weightVehicleAddDialog");
+      const form = $("weightVehicleAddForm");
+      const input = $("weightVehicleAddInput");
+      input.value = "";
+      form.onsubmit = event => {
+        event.preventDefault();
+        const value = input.value.trim();
+        dialog.close();
+        resolve(value || null);
+      };
+      $("weightVehicleAddCancel").onclick = () => { dialog.close(); resolve(null); };
+      dialog.showModal();
+      requestAnimationFrame(() => input.focus());
+    });
+  }
   const customPlateStorageKey = "vehicleWeightCustomPlates";
   const customPlateAxleStorageKey = "vehicleWeightCustomPlateAxles";
   const plateAliasStorageKey = "vehicleWeightPlateAliases";
@@ -141,17 +179,6 @@
         meta.appendChild(item);
       });
     }
-    if (Number(axleCount.value) === 5) {
-      const pressureRow = document.createElement("tr");
-      const pressureTitle = document.createElement("td");
-      pressureTitle.colSpan = 3;
-      pressureTitle.textContent = "축 압값";
-      const pressureValue = document.createElement("td");
-      pressureValue.textContent = fmt(Number(pressureInput.value || 70));
-      pressureValue.style.fontWeight = "800";
-      pressureRow.append(pressureTitle, pressureValue);
-      summaryBody.appendChild(pressureRow);
-    }
     totalLabel.textContent = fmt(data.total) + " kg" +
       (Number(axleCount.value) === 5 ? " · 축 압값 " + fmt(Number(pressureInput.value || 70)) : "");
   }
@@ -169,7 +196,7 @@
     if (!activeTire) return;
     const raw = tireValue.value.trim();
     if (raw !== "" && numberOrNull(raw) == null) {
-      alert("0 이상의 중량을 입력해 주세요.");
+      showMessage("0 이상의 중량을 입력해 주세요.");
       return;
     }
     const key = String(activeTire.axle);
@@ -240,8 +267,11 @@
   function renderInputVehicleOptions(grouped) {
     const list = $("weightVehicleSelect"); if (!list) return;
     const selected = list.value; list.replaceChildren();
-    (grouped[Number(axleCount.value)] || []).forEach(number => { const option=document.createElement("option"); option.value=number; option.textContent=number; list.appendChild(option); });
+    const hiddenInspectionPlates = new Set(["142우2185", "181나3704"]);
+    const available = (grouped[Number(axleCount.value)] || []).filter(number => !hiddenInspectionPlates.has(number));
+    available.forEach(number => { const option=document.createElement("option"); option.value=number; option.textContent=number; list.appendChild(option); });
     if ([...list.options].some(option => option.value === selected)) list.value = selected;
+    else if ([...list.options].some(option => option.value === (defaultPlateByAxle[Number(axleCount.value)] || ""))) list.value = defaultPlateByAxle[Number(axleCount.value)];
   }
   async function fillVehicleSelects() {
     const grouped = await vehicleNumbersByAxle(), axleSelect=$("weightQueryAxle"), select=$("weightQueryVehicle");
@@ -285,19 +315,19 @@
 
   async function saveRecord() {
     if (!ctx.client || !ctx.teamId || !ctx.userId) {
-      alert("로그인 및 팀 정보를 확인해 주세요.");
+      showMessage("로그인 및 팀 정보를 확인해 주세요.");
       return;
     }
     const plate = vehicleSelect.value;
     const date = checkDate.value;
     const count = Number(axleCount.value);
     if (!plate || !date) {
-      alert("차량번호와 점검 날짜를 선택해 주세요.");
+      showMessage("차량번호와 점검 날짜를 선택해 주세요.");
       return;
     }
     const pressure = count === 5 ? Number(pressureInput.value || 70) : null;
     if (count === 5 && (!Number.isInteger(pressure) || pressure < 0 || pressure % 10 !== 0)) {
-      alert("축 압값은 10단위로 입력해 주세요.");
+      showMessage("축 압값은 10단위로 입력해 주세요.");
       return;
     }
     const button = $("weightSaveButton");
@@ -324,7 +354,40 @@
     } catch (error) {
       console.error("차량 중량 저장 실패", error);
       saveStatus.textContent = "저장 실패: " + (error.message || "오류");
-      alert("중량 기록을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      showMessage("중량 기록을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function deleteRecord() {
+    const plate = vehicleSelect.value;
+    const date = checkDate.value;
+    if (!plate || !date) {
+      showMessage("삭제할 차량번호와 점검 날짜를 선택해 주세요.");
+      return;
+    }
+    const confirmed = await askConfirmation(date + " · " + plate + " 차량의 입력 내용과 저장된 점검 기록을 삭제할까요?");
+    if (!confirmed) return;
+    const button = $("weightDeleteButton");
+    button.disabled = true;
+    saveStatus.textContent = "삭제 중…";
+    try {
+      if (ctx.client && ctx.teamId) {
+        const { error } = await ctx.client.from("vehicle_weight_checks").delete()
+          .eq("team_id", ctx.teamId).eq("vehicle_number", plate).eq("check_date", date);
+        if (error) throw error;
+      }
+      try { localStorage.removeItem(draftKey()); } catch (_) {}
+      wheels = {};
+      if (Number(axleCount.value) === 5) pressureInput.value = "70";
+      renderInput();
+      saveStatus.textContent = date + " 입력 내용을 초기화하고 저장 기록을 삭제했습니다.";
+      await refreshRecords();
+    } catch (error) {
+      console.error("차량 중량 기록 삭제 실패", error);
+      saveStatus.textContent = "삭제 실패: " + (error.message || "오류");
+      showMessage("기록을 삭제하지 못했습니다. 권한 또는 연결 상태를 확인해 주세요.");
     } finally {
       button.disabled = false;
     }
@@ -399,11 +462,11 @@
   }
 
   function buildImage(source, heading) {
-    const width = 840, margin = 24, titleH = 58, metaH = 72, tableHeadH = 84, sectionGap = 24;
+    const width = 840, margin = 24, titleH = 58, metaH = 56, tableHeadH = 76, sectionGap = 24;
     const sectionHeights = source.map(record => {
       const count = Number(record.axle_count || 3);
-      const rowH = (width - tableHeadH) / (count + 1);
-      return metaH + tableHeadH + (count + 1) * rowH + 56 + sectionGap;
+      const rowH = (width - tableHeadH) / count;
+      return metaH + tableHeadH + count * rowH + 56 + sectionGap;
     });
     const height = margin + titleH + sectionHeights.reduce((sum, value) => sum + value, 0) + margin;
     const canvas = document.createElement("canvas");
@@ -415,29 +478,19 @@
     let y = margin + titleH;
     source.forEach(record => {
       const count = Number(record.axle_count || 3), sums = recordTotals(record);
-      const rowH = (width - tableHeadH) / (count + 1);
-      const meta = [
-        (record.check_date ? record.check_date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, "$1년 $2월 $3일") : "점검일 미입력"),
-        count + "축",
-        record.rental_type || "임차",
-        record.vehicle_number || "차량번호 미입력"
-      ];
-      const widths = [width * .34, width * .14, width * .16, width * .36];
-      let x = 0;
-      meta.forEach((value, i) => {
-        c.fillStyle = i % 2 ? "#e6ebf0" : "#fff";
-        c.fillRect(x, y, widths[i], metaH);
-        if (i) { c.strokeStyle = "#aeb9c7"; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y + 8); c.lineTo(x, y + metaH - 8); c.stroke(); }
-        c.fillStyle = "#17212d"; c.font = "bold 26px sans-serif"; c.textAlign = "center";
-        c.fillText(value, x + widths[i] / 2, y + 44, widths[i] - 12);
-        x += widths[i];
-      });
+      const rowH = (width - tableHeadH) / count;
+      const dateText = record.check_date ? record.check_date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, "$1년 $2월 $3일") : "점검일 미입력";
+      const metaText = [dateText, count + "축", record.rental_type || "임차", record.vehicle_number || "차량번호 미입력"].join("   ·   ");
+      c.fillStyle = "#263342"; c.font = "bold 24px sans-serif"; c.textAlign = "left";
+      c.fillText(metaText, margin, y + 36, width - margin * 2);
       y += metaH;
+
       const colWidths = [width * .2, width * .26, width * .26, width * .28];
       const headers = ["축", "좌측", "우측", "합계"];
       let cx = 0;
       headers.forEach((value, i) => {
-        c.fillStyle = "#dce3e9"; c.fillRect(cx, y, colWidths[i], tableHeadH);
+        c.fillStyle = i === 0 ? "#cbd8d1" : "#dce3e9";
+        c.fillRect(cx, y, colWidths[i], tableHeadH);
         c.strokeStyle = "#aeb9c7"; c.lineWidth = 2; c.strokeRect(cx, y, colWidths[i], tableHeadH);
         c.fillStyle = "#263342"; c.font = "bold 34px sans-serif"; c.textAlign = "center";
         c.fillText(value, cx + colWidths[i] / 2, y + tableHeadH / 2 + 12);
@@ -449,25 +502,31 @@
         const values = [(i + 1) + "축", fmt(item.left), fmt(item.right), fmt(item.total)];
         cx = 0;
         values.forEach((value, j) => {
-          c.fillStyle = "#fff"; c.fillRect(cx, y, colWidths[j], rowH);
+          c.fillStyle = j === 0 ? "#dce8e1" : "#fff";
+          c.fillRect(cx, y, colWidths[j], rowH);
           c.strokeStyle = "#cbd3db"; c.lineWidth = 2; c.strokeRect(cx, y, colWidths[j], rowH);
           c.fillStyle = "#263342";
-          c.font = j === 0 ? "bold 36px sans-serif" : "30px sans-serif";
+          c.font = j === 0 ? "bold 36px sans-serif" : "32px sans-serif";
           c.textAlign = "center";
-          c.fillText(value, cx + colWidths[j] / 2, y + rowH / 2 + 11);
+          c.fillText(value, cx + colWidths[j] / 2, y + rowH / 2 + 12);
           cx += colWidths[j];
         });
         y += rowH;
       }
-      c.fillStyle = "#17212d"; c.font = "bold 28px sans-serif"; c.textAlign = "right";
-      c.fillText("총중량  " + fmt(sums.total) + " kg", width - margin, y + 38);
+      c.fillStyle = "#e1ece7"; c.fillRect(margin, y, width - margin * 2, 56);
+      c.strokeStyle = "#b8c9c0"; c.lineWidth = 2; c.strokeRect(margin, y, width - margin * 2, 56);
+      let totalText = "총 중량  " + fmt(sums.total) + " kg";
+      if (count === 5) totalText += "     축 압값  " + fmt(record.axle_pressure ?? 70);
+      c.fillStyle = "#17212d"; c.font = "bold 36px sans-serif"; c.textAlign = "right";
+      c.fillText(totalText, width - margin - 12, y + 40, width - margin * 2 - 24);
       y += 56 + sectionGap;
     });
     return canvas;
   }
+
   async function exportImage(source, heading, downloadOnly = false) {
     if (!source.length) {
-      alert("이미지로 만들 기록이 없습니다.");
+      showMessage("이미지로 만들 기록이 없습니다.");
       return;
     }
     const canvas = buildImage(source, heading);
@@ -536,7 +595,7 @@
       saveStatus.textContent = "표 이미지를 클립보드에 복사했습니다.";
     } catch (error) {
       console.error(error);
-      alert("이미지 복사를 지원하지 않는 브라우저입니다. '이미지 저장'을 이용해 주세요.");
+      showMessage("이미지 복사를 지원하지 않는 브라우저입니다. '이미지 저장'을 이용해 주세요.");
     }
   });
   $("weightDownloadImageButton").addEventListener("click", async () => {
@@ -550,18 +609,19 @@
         wheel_weights: wheels
       }];
       await exportImage(draft, "차량 중량 점검표", true);
-    } catch (error) { console.error(error); alert("이미지를 저장하지 못했습니다."); }
+    } catch (error) { console.error(error); showMessage("이미지를 저장하지 못했습니다."); }
   });
   $("weightQueryCopyButton").addEventListener("click", async () => {
     try { await exportImage(records, queryMode === "year" ? "연도별 차량 중량 기록" : "차량별 중량 기록"); }
-    catch (error) { console.error(error); alert("이미지 복사를 지원하지 않는 브라우저입니다. '조회표 이미지 저장'을 이용해 주세요."); }
+    catch (error) { console.error(error); showMessage("이미지 복사를 지원하지 않는 브라우저입니다. '조회표 이미지 저장'을 이용해 주세요."); }
   });
   $("weightQueryDownloadButton").addEventListener("click", async () => {
     try { await exportImage(records, queryMode === "year" ? "연도별 차량 중량 기록" : "차량별 중량 기록", true); }
-    catch (error) { console.error(error); alert("이미지를 저장하지 못했습니다."); }
+    catch (error) { console.error(error); showMessage("이미지를 저장하지 못했습니다."); }
   });
 
   $("weightSaveButton").addEventListener("click", saveRecord);
+  $("weightDeleteButton").addEventListener("click", deleteRecord);
   checkDate.addEventListener("change", () => { try { localStorage.setItem("vehicleWeightLastCheckDate",checkDate.value); } catch (_) {} loadInputRecord(); });
   checkDate.addEventListener("change", renderSummary);
   vehicleSelect.addEventListener("input", renderSummary);
@@ -594,11 +654,12 @@
   $("weightQueryAxle").addEventListener("change", async () => { await fillVehicleSelects(); await refreshRecords(); });
   $("weightQueryVehicle").addEventListener("change", refreshRecords);
   $("weightInputAddVehicle").addEventListener("click", async () => {
-    const raw=window.prompt("추가할 차량번호를 입력하세요."); if(raw==null)return;
-    const number=raw.trim(); if(!number){alert("차량번호를 입력해 주세요.");return;}
-    const custom=getCustomPlates(); if(!custom.includes(number))custom.push(number);
-    saveCustomPlates(custom); saveCustomPlateAxle(number,axleCount.value);
-    await fillVehicleSelects(); vehicleSelect.value=number; renderSummary(); loadInputRecord();
+    const number = await requestVehicleNumber();
+    if (number == null) return;
+    const custom = getCustomPlates();
+    if (!custom.includes(number)) custom.push(number);
+    saveCustomPlates(custom); saveCustomPlateAxle(number, axleCount.value);
+    await fillVehicleSelects(); vehicleSelect.value = number; renderSummary(); loadInputRecord();
   });
   vehicleSelect.addEventListener("focus", fillVehicleSelects);
   vehicleSelect.addEventListener("change", () => { renderSummary(); loadInputRecord(); });
