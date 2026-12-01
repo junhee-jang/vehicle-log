@@ -1,0 +1,466 @@
+(() => {
+  "use strict";
+  const ctx = window.vehicleWeightContext;
+  const $ = id => document.getElementById(id);
+  const page = $("vehicleWeightPage");
+  if (!ctx || !page) return;
+
+  const inputPanel = $("weightInputPanel");
+  const queryPanel = $("weightQueryPanel");
+  const vehicleSelect = $("weightVehicleSelect");
+  const checkDate = $("weightCheckDate");
+  const axleCount = $("weightAxleCount");
+  const pressureWrap = $("weightPressureWrap");
+  const pressureInput = $("weightPressure");
+  const diagram = $("weightTruckDiagram");
+  const summaryBody = $("weightSummaryBody");
+  const totalLabel = $("weightTotal");
+  const saveStatus = $("weightSaveStatus");
+  const tireDialog = $("weightTireDialog");
+  const tireForm = $("weightTireForm");
+  const tireValue = $("weightTireValue");
+
+  let wheels = {};
+  let activeTire = null;
+  let queryMode = "vehicle";
+  let records = [];
+
+  const today = () => ctx.today ? ctx.today(new Date()) : new Date().toISOString().slice(0, 10);
+  const numberOrNull = value => value === "" || value == null ? null : (Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null);
+  const fmt = value => value == null ? "—" : Math.round(Number(value)).toLocaleString("ko-KR");
+
+  function currentTotals() {
+    const count = Number(axleCount.value || 3);
+    const axles = [];
+    for (let i = 1; i <= count; i++) {
+      const item = wheels[String(i)] || {};
+      const left = numberOrNull(item.left);
+      const right = numberOrNull(item.right);
+      axles.push({ left, right, total: (left || 0) + (right || 0) });
+    }
+    return { axles, total: axles.reduce((sum, item) => sum + item.total, 0) };
+  }
+
+  function renderInput() {
+    const count = Number(axleCount.value || 3);
+    pressureWrap.hidden = count !== 5;
+    diagram.replaceChildren();
+    const front = document.createElement("div");
+    front.className = "weight-truck-caption";
+    front.textContent = "전방";
+    diagram.appendChild(front);
+    for (let axle = 1; axle <= count; axle++) {
+      const row = document.createElement("div");
+      row.className = "weight-axle-row";
+      ["left", "center", "right"].forEach(side => {
+        if (side === "center") {
+          const body = document.createElement("div");
+          body.className = "weight-truck-body";
+          body.textContent = axle + "축";
+          row.appendChild(body);
+          return;
+        }
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "weight-tire";
+        button.dataset.axle = String(axle);
+        button.dataset.side = side;
+        const value = numberOrNull(wheels[String(axle)]?.[side]);
+        if (value != null) button.classList.add("has-value");
+        button.innerHTML = (side === "left" ? "좌측 타이어" : "우측 타이어") +
+          "<small>" + (value == null ? "누르고 입력" : fmt(value) + " kg") + "</small>";
+        button.addEventListener("click", () => openTireDialog(axle, side));
+        row.appendChild(button);
+      });
+      diagram.appendChild(row);
+    }
+    renderSummary();
+  }
+
+  function renderSummary() {
+    const data = currentTotals();
+    summaryBody.replaceChildren();
+    data.axles.forEach((item, index) => {
+      const row = document.createElement("tr");
+      [String(index + 1) + "축", fmt(item.left), fmt(item.right), fmt(item.total)].forEach(value => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.appendChild(cell);
+      });
+      summaryBody.appendChild(row);
+    });
+    const finalRow = document.createElement("tr");
+    finalRow.style.fontWeight = "800";
+    ["총중량", "", "", fmt(data.total)].forEach(value => {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      finalRow.appendChild(cell);
+    });
+    summaryBody.appendChild(finalRow);
+    totalLabel.textContent = fmt(data.total) + " kg";
+  }
+
+  function openTireDialog(axle, side) {
+    activeTire = { axle, side };
+    $("weightTireDialogTitle").textContent = axle + "축 " + (side === "left" ? "좌측" : "우측") + " 타이어 중량";
+    tireValue.value = wheels[String(axle)]?.[side] ?? "";
+    tireDialog.showModal();
+    requestAnimationFrame(() => { tireValue.focus(); tireValue.select(); });
+  }
+
+  tireForm.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!activeTire) return;
+    const raw = tireValue.value.trim();
+    if (raw !== "" && numberOrNull(raw) == null) {
+      alert("0 이상의 중량을 입력해 주세요.");
+      return;
+    }
+    const key = String(activeTire.axle);
+    wheels[key] ||= {};
+    if (raw === "") delete wheels[key][activeTire.side];
+    else wheels[key][activeTire.side] = Number(raw);
+    tireDialog.close();
+    activeTire = null;
+    renderInput();
+  });
+  $("weightTireCancel").addEventListener("click", () => tireDialog.close());
+
+  axleCount.addEventListener("change", () => {
+    if (Number(axleCount.value) === 5 && !pressureInput.value) pressureInput.value = "70";
+    renderInput();
+  });
+  function adjustPressure(delta) {
+    const current = Number(pressureInput.value || 70);
+    pressureInput.value = String(Math.max(0, Math.min(200, Math.round((current + delta) / 10) * 10)));
+  }
+  $("weightPressureMinus").addEventListener("click", () => adjustPressure(-10));
+  $("weightPressurePlus").addEventListener("click", () => adjustPressure(10));
+  pressureInput.addEventListener("change", () => {
+    const value = Number(pressureInput.value);
+    pressureInput.value = String(!Number.isFinite(value) || value < 0 ? 70 : Math.max(0, Math.min(200, Math.round(value / 10) * 10)));
+  });
+
+  async function vehicleNumbers() {
+    const values = [
+      ...(ctx.vehicles || []).map(item => item.vehicle_number),
+      ctx.selectedVehicle,
+      vehicleSelect.value
+    ].filter(Boolean);
+    if (ctx.client && ctx.teamId) {
+      const { data, error } = await ctx.client.from("vehicle_weight_checks")
+        .select("vehicle_number").eq("team_id", ctx.teamId);
+      if (!error) (data || []).forEach(item => values.push(item.vehicle_number));
+    }
+    return [...new Set(values)].sort((a, b) => a.localeCompare(b, "ko"));
+  }
+
+  async function fillVehicleSelects() {
+    const numbers = await vehicleNumbers();
+    [vehicleSelect, $("weightQueryVehicle")].forEach(select => {
+      const previous = select.value;
+      select.replaceChildren();
+      numbers.forEach(number => {
+        const option = document.createElement("option");
+        option.value = number;
+        option.textContent = number;
+        select.appendChild(option);
+      });
+      if (numbers.length) {
+        select.value = numbers.includes(previous) ? previous :
+          (numbers.includes(ctx.selectedVehicle) ? ctx.selectedVehicle : numbers[0]);
+      }
+    });
+  }
+
+  async function loadInputRecord() {
+    if (!ctx.teamId || !ctx.client || !vehicleSelect.value || !checkDate.value) return;
+    saveStatus.textContent = "기록 확인 중…";
+    try {
+      const { data, error } = await ctx.client.from("vehicle_weight_checks").select("*")
+        .eq("team_id", ctx.teamId).eq("vehicle_number", vehicleSelect.value)
+        .eq("check_date", checkDate.value).maybeSingle();
+      if (error) throw error;
+      if (data) {
+        axleCount.value = String(data.axle_count);
+        pressureInput.value = String(data.axle_pressure ?? 70);
+        wheels = data.wheel_weights && typeof data.wheel_weights === "object" ? data.wheel_weights : {};
+        saveStatus.textContent = "기존 기록을 불러왔습니다. 수정 후 저장할 수 있습니다.";
+      } else {
+        axleCount.value = "3";
+        pressureInput.value = "70";
+        wheels = {};
+        saveStatus.textContent = "새 점검 기록을 입력해 주세요.";
+      }
+      renderInput();
+    } catch (error) {
+      console.error("차량 중량 기록 조회 실패", error);
+      saveStatus.textContent = "기록 조회 실패: " + (error.message || "오류");
+    }
+  }
+
+  async function saveRecord() {
+    if (!ctx.client || !ctx.teamId || !ctx.userId) {
+      alert("로그인 및 팀 정보를 확인해 주세요.");
+      return;
+    }
+    const plate = vehicleSelect.value;
+    const date = checkDate.value;
+    const count = Number(axleCount.value);
+    if (!plate || !date) {
+      alert("차량번호와 점검 날짜를 선택해 주세요.");
+      return;
+    }
+    const pressure = count === 5 ? Number(pressureInput.value || 70) : null;
+    if (count === 5 && (!Number.isInteger(pressure) || pressure < 0 || pressure % 10 !== 0)) {
+      alert("축압값은 10단위로 입력해 주세요.");
+      return;
+    }
+    const button = $("weightSaveButton");
+    button.disabled = true;
+    saveStatus.textContent = "저장 중…";
+    try {
+      const payload = {
+        team_id: ctx.teamId,
+        vehicle_number: plate,
+        check_date: date,
+        axle_count: count,
+        axle_pressure: pressure,
+        wheel_weights: wheels,
+        created_by: ctx.userId,
+        updated_at: new Date().toISOString()
+      };
+      const { error } = await ctx.client.from("vehicle_weight_checks")
+        .upsert(payload, { onConflict: "team_id,vehicle_number,check_date" });
+      if (error) throw error;
+      saveStatus.textContent = "저장 완료 · " + plate + " · " + date;
+      await fillVehicleSelects();
+      await refreshRecords();
+    } catch (error) {
+      console.error("차량 중량 저장 실패", error);
+      saveStatus.textContent = "저장 실패: " + (error.message || "오류");
+      alert("중량 기록을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function recordTotals(record) {
+    const count = Number(record.axle_count || 3);
+    const source = record.wheel_weights || {};
+    const axles = [];
+    for (let i = 1; i <= count; i++) {
+      const item = source[String(i)] || {};
+      const left = numberOrNull(item.left);
+      const right = numberOrNull(item.right);
+      axles.push({ left, right, total: (left || 0) + (right || 0) });
+    }
+    return { axles, total: axles.reduce((sum, item) => sum + item.total, 0) };
+  }
+
+  function renderRecords() {
+    const body = $("weightRecordsBody");
+    body.replaceChildren();
+    if (!records.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 10;
+      cell.className = "weight-empty";
+      cell.textContent = "등록된 중량 기록이 없습니다.";
+      row.appendChild(cell);
+      body.appendChild(row);
+      return;
+    }
+    records.forEach(record => {
+      const sums = recordTotals(record);
+      const values = [
+        record.check_date, record.vehicle_number, record.axle_count + "축",
+        record.axle_count === 5 ? String(record.axle_pressure ?? 70) : "—",
+        ...Array.from({ length: 5 }, (_, i) => i < sums.axles.length ? fmt(sums.axles[i].total) : "—"),
+        fmt(sums.total) + " kg"
+      ];
+      const row = document.createElement("tr");
+      values.forEach(value => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.appendChild(cell);
+      });
+      body.appendChild(row);
+    });
+  }
+
+  async function refreshRecords() {
+    if (!ctx.client || !ctx.teamId) return;
+    const status = $("weightQueryStatus");
+    status.textContent = "조회 중…";
+    try {
+      let query = ctx.client.from("vehicle_weight_checks").select("*").eq("team_id", ctx.teamId);
+      if (queryMode === "vehicle") {
+        if ($("weightQueryVehicle").value) query = query.eq("vehicle_number", $("weightQueryVehicle").value);
+      } else {
+        const year = $("weightQueryYear").value;
+        if (year) query = query.gte("check_date", year + "-01-01").lte("check_date", year + "-12-31");
+      }
+      const { data, error } = await query.order("check_date", { ascending: false }).order("vehicle_number", { ascending: true });
+      if (error) throw error;
+      records = data || [];
+      renderRecords();
+      status.textContent = records.length + "건 조회";
+    } catch (error) {
+      console.error("차량 중량 목록 조회 실패", error);
+      status.textContent = "조회 실패: " + (error.message || "오류");
+    }
+  }
+
+  function buildImage(source, heading) {
+    const width = 1120;
+    const blockHeight = 250;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = Math.max(300, 112 + source.length * blockHeight);
+    const c = canvas.getContext("2d");
+    c.fillStyle = "#f2f5f7"; c.fillRect(0, 0, canvas.width, canvas.height);
+    c.fillStyle = "#17212d"; c.fillRect(0, 0, width, 92);
+    c.fillStyle = "#fff"; c.font = "bold 30px sans-serif"; c.fillText(heading, 42, 42);
+    c.fillStyle = "#c5d0dc"; c.font = "16px sans-serif"; c.fillText("차량 중량 점검 기록 · 단위 kg", 44, 70);
+    source.forEach((record, index) => {
+      const y = 108 + index * blockHeight;
+      const sums = recordTotals(record);
+      c.fillStyle = "#fff"; c.strokeStyle = "#d7dde4"; c.lineWidth = 1;
+      c.beginPath(); c.roundRect(28, y, width - 56, blockHeight - 16, 14); c.fill(); c.stroke();
+      c.fillStyle = "#17212d"; c.font = "bold 22px sans-serif";
+      c.fillText(record.vehicle_number + "  ·  " + record.check_date, 52, y + 34);
+      c.fillStyle = "#627080"; c.font = "15px sans-serif";
+      c.fillText(record.axle_count + "축 차량" + (record.axle_count === 5 ? "  ·  축압값 " + (record.axle_pressure ?? 70) : ""), 54, y + 60);
+      const x = [55, 255, 465, 680];
+      c.fillStyle = "#657180"; c.font = "bold 14px sans-serif";
+      ["축", "좌측", "우측", "축 합계"].forEach((label, i) => c.fillText(label, x[i], y + 91));
+      c.strokeStyle = "#e3e8ed"; c.beginPath(); c.moveTo(48, y + 100); c.lineTo(width - 48, y + 100); c.stroke();
+      c.fillStyle = "#263342"; c.font = "16px sans-serif";
+      sums.axles.forEach((item, i) => {
+        const yy = y + 126 + i * 21;
+        c.fillText((i + 1) + "축", x[0], yy);
+        c.fillText(fmt(item.left), x[1], yy);
+        c.fillText(fmt(item.right), x[2], yy);
+        c.fillText(fmt(item.total), x[3], yy);
+      });
+      c.fillStyle = "#176b55"; c.font = "bold 21px sans-serif";
+      c.fillText("총중량  " + fmt(sums.total) + " kg", 850, y + 145);
+    });
+    return canvas;
+  }
+
+  async function exportImage(source, heading, downloadOnly = false) {
+    if (!source.length) {
+      alert("이미지로 만들 기록이 없습니다.");
+      return;
+    }
+    const canvas = buildImage(source, heading);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    if (!blob) throw new Error("image_encode_failed");
+    if (downloadOnly) {
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url; anchor.download = "차량중량점검표.png";
+      document.body.appendChild(anchor); anchor.click(); anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      return;
+    }
+    if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("image_clipboard_unsupported");
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+  }
+
+  $("weightCopyImageButton").addEventListener("click", async () => {
+    try {
+      const draft = [{
+        vehicle_number: vehicleSelect.value || "차량 미선택",
+        check_date: checkDate.value || today(),
+        axle_count: Number(axleCount.value),
+        axle_pressure: Number(axleCount.value) === 5 ? Number(pressureInput.value || 70) : null,
+        wheel_weights: wheels
+      }];
+      await exportImage(draft, "차량 중량 점검표");
+      saveStatus.textContent = "표 이미지를 클립보드에 복사했습니다.";
+    } catch (error) {
+      console.error(error);
+      alert("이미지 복사를 지원하지 않는 브라우저입니다. '이미지 저장'을 이용해 주세요.");
+    }
+  });
+  $("weightDownloadImageButton").addEventListener("click", async () => {
+    try {
+      const draft = [{
+        vehicle_number: vehicleSelect.value || "차량 미선택",
+        check_date: checkDate.value || today(),
+        axle_count: Number(axleCount.value),
+        axle_pressure: Number(axleCount.value) === 5 ? Number(pressureInput.value || 70) : null,
+        wheel_weights: wheels
+      }];
+      await exportImage(draft, "차량 중량 점검표", true);
+    } catch (error) { console.error(error); alert("이미지를 저장하지 못했습니다."); }
+  });
+  $("weightQueryCopyButton").addEventListener("click", async () => {
+    try { await exportImage(records, queryMode === "year" ? "연도별 차량 중량 기록" : "차량별 중량 기록"); }
+    catch (error) { console.error(error); alert("이미지 복사를 지원하지 않는 브라우저입니다. '조회표 이미지 저장'을 이용해 주세요."); }
+  });
+  $("weightQueryDownloadButton").addEventListener("click", async () => {
+    try { await exportImage(records, queryMode === "year" ? "연도별 차량 중량 기록" : "차량별 중량 기록", true); }
+    catch (error) { console.error(error); alert("이미지를 저장하지 못했습니다."); }
+  });
+
+  $("weightSaveButton").addEventListener("click", saveRecord);
+  vehicleSelect.addEventListener("change", loadInputRecord);
+  checkDate.addEventListener("change", loadInputRecord);
+  $("weightBackButton").addEventListener("click", ctx.returnHome);
+
+  document.querySelectorAll("[data-weight-tab]").forEach(button => button.addEventListener("click", () => {
+    const mode = button.dataset.weightTab;
+    document.querySelectorAll("[data-weight-tab]").forEach(item => {
+      const active = item === button;
+      item.classList.toggle("active", active);
+      item.setAttribute("aria-pressed", String(active));
+    });
+    inputPanel.hidden = mode !== "input";
+    queryPanel.hidden = mode !== "query";
+    if (mode === "query") refreshRecords();
+  }));
+
+  document.querySelectorAll("[data-weight-query]").forEach(button => button.addEventListener("click", () => {
+    queryMode = button.dataset.weightQuery;
+    document.querySelectorAll("[data-weight-query]").forEach(item => {
+      const active = item === button;
+      item.classList.toggle("active", active);
+      item.setAttribute("aria-pressed", String(active));
+    });
+    $("weightQueryVehicleWrap").hidden = queryMode !== "vehicle";
+    $("weightQueryYearWrap").hidden = queryMode !== "year";
+    refreshRecords();
+  }));
+  $("weightQueryVehicle").addEventListener("change", refreshRecords);
+
+  function initYearOptions() {
+    const select = $("weightQueryYear");
+    if (select.options.length) return;
+    const year = new Date().getFullYear();
+    for (let value = year - 5; value <= year + 1; value++) {
+      const option = document.createElement("option");
+      option.value = String(value); option.textContent = value + "년";
+      select.appendChild(option);
+    }
+    select.value = String(year);
+  }
+  $("weightQueryYear").addEventListener("change", refreshRecords);
+
+  window.vehicleWeightOpen = async () => {
+    if (!ctx.teamId || !ctx.client) {
+      $("weightSaveStatus").textContent = "차량 데이터 로딩 중입니다. 잠시 후 다시 열어 주세요.";
+      return;
+    }
+    await fillVehicleSelects();
+    if (!checkDate.value) checkDate.value = today();
+    if (!vehicleSelect.value && ctx.selectedVehicle) vehicleSelect.value = ctx.selectedVehicle;
+    initYearOptions();
+    renderInput();
+    await loadInputRecord();
+    await refreshRecords();
+  };
+})();
