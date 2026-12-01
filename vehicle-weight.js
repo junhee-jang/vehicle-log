@@ -152,6 +152,7 @@
   function adjustPressure(delta) {
     const current = Number(pressureInput.value || 70);
     pressureInput.value = String(Math.max(0, Math.round((current + delta) / 10) * 10));
+    renderSummary();
   }
   $("weightPressureMinus").addEventListener("click", () => adjustPressure(-10));
   $("weightPressurePlus").addEventListener("click", () => adjustPressure(10));
