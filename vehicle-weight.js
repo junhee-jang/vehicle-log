@@ -423,7 +423,7 @@
     records.forEach(record => {
       const sums = recordTotals(record);
       const values = [
-        record.check_date, record.vehicle_number, record.axle_count + "축",
+        record.check_date ? record.check_date.slice(2).replace(/-/g, ".") : "—", record.vehicle_number, record.axle_count + "축",
         record.axle_count === 5 ? String(record.axle_pressure ?? 70) : "—",
         ...Array.from({ length: 5 }, (_, i) => i < sums.axles.length ? fmt(sums.axles[i].total) : "—"),
         fmt(sums.total) + " kg"
