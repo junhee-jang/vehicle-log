@@ -130,10 +130,10 @@
     if (meta) {
       meta.replaceChildren();
       [
-        "점검 날짜　" + (checkDate.value || "미선택"),
-        "차량 축수　" + Number(axleCount.value) + "축",
-        "임차 구분　" + ($("weightRentalType").value || "임차"),
-        "차량번호　　" + (vehicleSelect.value || "미입력")
+        (checkDate.value || "미선택") + " 점검",
+        Number(axleCount.value) + "축",
+        $("weightRentalType").value || "임차",
+        vehicleSelect.value || "미입력"
       ].forEach(label => {
         const item = document.createElement("span");
         item.textContent = label;
@@ -392,33 +392,65 @@
   }
 
   function buildImage(source, heading) {
-    const width=1080, cardW=500, cardH=500, gap=24, margin=28, headerH=100;
-    const columns=source.length===1?1:2, rows=Math.ceil(source.length/columns);
-    const canvas=document.createElement("canvas"); canvas.width=width;
-    canvas.height=Math.max(1080,headerH+margin+rows*(cardH+gap)+margin);
-    const c=canvas.getContext("2d");
-    c.fillStyle="#f2f5f7";c.fillRect(0,0,canvas.width,canvas.height);
-    c.fillStyle="#17212d";c.fillRect(0,0,width,headerH);
-    c.fillStyle="#fff";c.font="bold 30px sans-serif";c.fillText(heading,38,43);
-    c.fillStyle="#c5d0dc";c.font="16px sans-serif";c.fillText("차량 중량 점검 기록 · 단위 kg",40,75);
-    source.forEach((record,index)=>{
-      const col=index%columns,row=Math.floor(index/columns);
-      const x0=columns===1?(width-cardW)/2:margin+col*(cardW+gap),y0=headerH+margin+row*(cardH+gap);
-      const sums=recordTotals(record);
-      c.fillStyle="#fff";c.strokeStyle="#d7dde4";c.lineWidth=2;c.beginPath();c.roundRect(x0,y0,cardW,cardH,18);c.fill();c.stroke();
-      c.fillStyle="#17212d";c.font="bold 19px sans-serif";c.fillText(record.check_date||"점검일 미입력",x0+22,y0+36);
-      c.font="bold 17px sans-serif";c.fillText(record.vehicle_number||"차량번호 미입력",x0+22,y0+66);
-      c.fillStyle="#627080";c.font="14px sans-serif";c.fillText(record.axle_count+"축 · "+(record.rental_type||"임차")+" · 축압 "+(record.axle_count===5?(record.axle_pressure??70):"해당 없음"),x0+22,y0+94);
-      const xs=[x0+26,x0+145,x0+260,x0+374];c.fillStyle="#657180";c.font="bold 14px sans-serif";
-      ["축","좌측","우측","합계"].forEach((t,i)=>c.fillText(t,xs[i],y0+137));
-      c.strokeStyle="#e3e8ed";c.beginPath();c.moveTo(x0+18,y0+151);c.lineTo(x0+cardW-18,y0+151);c.stroke();
-      c.fillStyle="#263342";c.font="16px sans-serif";
-      sums.axles.forEach((item,i)=>{const yy=y0+190+i*48;c.fillText((i+1)+"축",xs[0],yy);c.fillText(fmt(item.left),xs[1],yy);c.fillText(fmt(item.right),xs[2],yy);c.fillText(fmt(item.total),xs[3],yy);});
-      c.fillStyle="#176b55";c.font="bold 21px sans-serif";c.fillText("총중량  "+fmt(sums.total)+" kg",x0+22,y0+cardH-26);
+    const width = 1080, margin = 20, metaH = 62, tableHeadH = 42, rowH = 42, sectionGap = 18;
+    const sectionHeights = source.map(record => metaH + tableHeadH + Math.max(1, Number(record.axle_count || 3)) * rowH + 18);
+    const height = margin + 54 + source.reduce((sum, _, i) => sum + sectionHeights[i] + (i ? sectionGap : 0), 0) + margin;
+    const canvas = document.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    const c = canvas.getContext("2d");
+    c.fillStyle = "#f2f5f7"; c.fillRect(0, 0, width, height);
+    c.fillStyle = "#17212d"; c.font = "bold 34px sans-serif"; c.textAlign = "left";
+    c.fillText(heading, margin, margin + 34);
+    let y = margin + 54;
+    source.forEach(record => {
+      const count = Number(record.axle_count || 3), sums = recordTotals(record);
+      const meta = [
+        (record.check_date || "점검일 미입력") + " 점검",
+        count + "축",
+        record.rental_type || "임차",
+        record.vehicle_number || "차량번호 미입력"
+      ];
+      const widths = [width * .36, width * .13, width * .17, width * .34];
+      let x = 0;
+      meta.forEach((value, i) => {
+        c.fillStyle = i % 2 ? "#e6ebf0" : "#fff";
+        c.fillRect(x, y, widths[i], metaH);
+        if (i) { c.strokeStyle = "#aeb9c7"; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y + 7); c.lineTo(x, y + metaH - 7); c.stroke(); }
+        c.fillStyle = "#17212d"; c.font = "bold 25px sans-serif"; c.textAlign = "center";
+        c.fillText(value, x + widths[i] / 2, y + 38, widths[i] - 12);
+        x += widths[i];
+      });
+      y += metaH;
+      const colWidths = [width * .2, width * .26, width * .26, width * .28];
+      const headers = ["축", "좌측", "우측", "합계"];
+      let cx = 0;
+      headers.forEach((value, i) => {
+        c.fillStyle = "#dce3e9"; c.fillRect(cx, y, colWidths[i], tableHeadH);
+        c.strokeStyle = "#b8c2cc"; c.lineWidth = 1; c.strokeRect(cx, y, colWidths[i], tableHeadH);
+        c.fillStyle = "#263342"; c.font = "bold 20px sans-serif"; c.textAlign = i ? "right" : "center";
+        c.fillText(value, i ? cx + colWidths[i] - 18 : cx + colWidths[i] / 2, y + 28);
+        cx += colWidths[i];
+      });
+      y += tableHeadH;
+      for (let i = 0; i < count; i++) {
+        const item = sums.axles[i] || { left: 0, right: 0, total: 0 };
+        const values = [(i + 1) + "축", fmt(item.left), fmt(item.right), fmt(item.total)];
+        cx = 0;
+        values.forEach((value, j) => {
+          c.fillStyle = "#fff"; c.fillRect(cx, y, colWidths[j], rowH);
+          c.strokeStyle = "#cbd3db"; c.lineWidth = 1; c.strokeRect(cx, y, colWidths[j], rowH);
+          c.fillStyle = "#263342"; c.font = "20px sans-serif"; c.textAlign = j ? "right" : "center";
+          c.fillText(value, j ? cx + colWidths[j] - 18 : cx + colWidths[j] / 2, y + 28);
+          cx += colWidths[j];
+        });
+        y += rowH;
+      }
+      c.fillStyle = "#17212d"; c.font = "bold 22px sans-serif"; c.textAlign = "right";
+      c.fillText("총중량  " + fmt(sums.total) + " kg", width - margin, y + 27);
+      y += 45 + sectionGap;
     });
     return canvas;
   }
-
   async function exportImage(source, heading, downloadOnly = false) {
     if (!source.length) {
       alert("이미지로 만들 기록이 없습니다.");
