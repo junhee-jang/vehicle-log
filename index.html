@@ -890,7 +890,44 @@
 .weight-summary-meta span+span{border-left:1px solid #46515e}
 @media(max-width:650px){.weight-summary-meta{font-size:12px}.weight-summary-meta span{padding:8px 3px}}
 
-  </style>
+  
+/* 차량제원 점검정보: 차량번호·임차구분·축압값을 두 번째 줄 한 줄로 */
+#weightInputPanel .weight-form-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:end}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(1){grid-column:1 / 4}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(2){grid-column:4 / 7}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(3){grid-column:1 / 3}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(4){grid-column:3 / 4}
+#weightInputPanel .weight-form-grid>.weight-field:nth-child(5){grid-column:4 / 7}
+#weightInputPanel .weight-field{min-width:0}
+#weightInputPanel .weight-field label{font-size:12px;line-height:1.2;white-space:nowrap}
+#weightInputPanel .weight-field input,#weightInputPanel .weight-field select{width:100%;min-width:0;box-sizing:border-box;height:38px;min-height:38px;font-size:12px;padding:0 5px}
+#weightInputPanel .weight-input-vehicle-row{display:flex;min-width:0;gap:3px;align-items:center}
+#weightInputPanel .weight-input-vehicle-row select{flex:1 1 0;min-width:0;padding-right:12px}
+#weightInputPanel .weight-plate-add{flex:0 0 24px;width:24px;min-width:24px;height:38px;min-height:38px;padding:0;font-size:17px}
+#weightInputPanel #weightRentalType{max-width:none;width:100%}
+#weightInputPanel .weight-pressure{display:grid;grid-template-columns:24px minmax(0,1fr) 24px;gap:0;height:38px;min-height:38px;align-items:stretch}
+#weightInputPanel .weight-pressure button,#weightInputPanel .weight-pressure input{height:38px;min-height:38px;box-sizing:border-box;margin:0;padding:0}
+#weightInputPanel .weight-pressure button{width:24px;min-width:24px;display:flex;align-items:center;justify-content:center;line-height:1;font-size:17px}
+#weightInputPanel .weight-pressure input{min-width:0;font-size:12px}
+#weightInputPanel #weightPressureWrap[hidden]{display:none!important}
+#weightInputPanel .weight-truck{display:flex!important;min-height:180px}
+#weightInputPanel .weight-axle-row{display:grid!important}
+#weightInputPanel .weight-tire{display:block!important;visibility:visible!important;min-height:58px}
+@media(max-width:650px){
+ #weightInputPanel .weight-form-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+ #weightInputPanel .weight-form-grid>.weight-field:nth-child(1){grid-column:1 / 4}
+ #weightInputPanel .weight-form-grid>.weight-field:nth-child(2){grid-column:4 / 7}
+ #weightInputPanel .weight-form-grid>.weight-field:nth-child(3){grid-column:1 / 3}
+ #weightInputPanel .weight-form-grid>.weight-field:nth-child(4){grid-column:3 / 4}
+ #weightInputPanel .weight-form-grid>.weight-field:nth-child(5){grid-column:4 / 7}
+ #weightInputPanel .weight-field label{font-size:11px}
+ #weightInputPanel .weight-input-vehicle-row{gap:2px}
+ #weightInputPanel .weight-plate-add{flex-basis:22px;width:22px;min-width:22px}
+ #weightInputPanel .weight-pressure{grid-template-columns:22px minmax(0,1fr) 22px}
+ #weightInputPanel .weight-pressure button{width:22px;min-width:22px}
+}
+
+</style>
 </head>
 <body class="login-required">
 <datalist id="vehicleNumberOptions"></datalist>
