@@ -45,7 +45,10 @@
 
   function renderInput() {
     const count = Number(axleCount.value || 3);
-    pressureWrap.hidden = count !== 5;
+    pressureWrap.hidden = false;
+    pressureInput.disabled = count !== 5;
+    $("weightPressureMinus").disabled = count !== 5;
+    $("weightPressurePlus").disabled = count !== 5;
     diagram.replaceChildren();
     const front = document.createElement("div");
     front.className = "weight-truck-caption";
@@ -99,7 +102,19 @@
       finalRow.appendChild(cell);
     });
     summaryBody.appendChild(finalRow);
-    totalLabel.textContent = fmt(data.total) + " kg";
+    if (Number(axleCount.value) === 5) {
+      const pressureRow = document.createElement("tr");
+      const pressureTitle = document.createElement("td");
+      pressureTitle.colSpan = 3;
+      pressureTitle.textContent = "축압값";
+      const pressureValue = document.createElement("td");
+      pressureValue.textContent = fmt(Number(pressureInput.value || 70));
+      pressureValue.style.fontWeight = "800";
+      pressureRow.append(pressureTitle, pressureValue);
+      summaryBody.appendChild(pressureRow);
+    }
+    totalLabel.textContent = fmt(data.total) + " kg" +
+      (Number(axleCount.value) === 5 ? " · 축압값 " + fmt(Number(pressureInput.value || 70)) : "");
   }
 
   function openTireDialog(axle, side) {
@@ -143,6 +158,7 @@
   pressureInput.addEventListener("change", () => {
     const value = Number(pressureInput.value);
     pressureInput.value = String(!Number.isFinite(value) || value < 0 ? 70 : Math.max(0, Math.round(value / 10) * 10));
+    renderSummary();
   });
 
   async function vehicleNumbers() {
