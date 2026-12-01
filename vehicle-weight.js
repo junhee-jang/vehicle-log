@@ -24,6 +24,7 @@
   let activeTire = null;
   let queryMode = "vehicle";
   let records = [];
+  let inputLoadSequence = 0;
   const draftKey=()=> "vehicleWeightDraft:"+[vehicleSelect.value||defaultPlateByAxle[Number(axleCount.value)||3],checkDate.value||"",axleCount.value||"3"].join(":");
   const saveDraft=()=>{try{localStorage.setItem(draftKey(),JSON.stringify(wheels));}catch(_){}};
   const readDraft=()=>{try{return JSON.parse(localStorage.getItem(draftKey())||"{}");}catch(_){return {};}};
@@ -103,7 +104,6 @@
       });
       diagram.appendChild(row);
     }
-    saveDraft();
     renderSummary();
   }
 
@@ -254,12 +254,16 @@
 
   async function loadInputRecord() {
     if (!ctx.teamId || !ctx.client || !vehicleSelect.value || !checkDate.value) return;
+    const requestId = ++inputLoadSequence;
+    const requestedPlate = vehicleSelect.value;
+    const requestedDate = checkDate.value;
     saveStatus.textContent = "기록 확인 중…";
     try {
       const { data, error } = await ctx.client.from("vehicle_weight_checks").select("*")
-        .eq("team_id", ctx.teamId).eq("vehicle_number", vehicleSelect.value)
-        .eq("check_date", checkDate.value).maybeSingle();
+        .eq("team_id", ctx.teamId).eq("vehicle_number", requestedPlate)
+        .eq("check_date", requestedDate).maybeSingle();
       if (error) throw error;
+      if (requestId !== inputLoadSequence || requestedPlate !== vehicleSelect.value || requestedDate !== checkDate.value) return;
       if (data) {
         axleCount.value = String(data.axle_count);
         pressureInput.value = String(data.axle_pressure ?? 70);
@@ -270,8 +274,10 @@
         wheels = readDraft();
         saveStatus.textContent = "새 점검 기록을 입력해 주세요.";
       }
+      saveDraft();
       renderInput();
     } catch (error) {
+      if (requestId !== inputLoadSequence) return;
       console.error("차량 중량 기록 조회 실패", error);
       saveStatus.textContent = "기록 조회 실패: " + (error.message || "오류");
     }
@@ -395,7 +401,7 @@
   function buildImage(source, heading) {
     const width = 1080, margin = 20, metaH = 62, tableHeadH = 42, rowH = 42, sectionGap = 18;
     const sectionHeights = source.map(record => metaH + tableHeadH + Math.max(1, Number(record.axle_count || 3)) * rowH + 45 + sectionGap);
-    const height = margin + 54 + source.reduce((sum, value) => sum + value, 0) + margin;
+    const height = margin + 54 + sectionHeights.reduce((sum, value) => sum + value, 0) + margin;
     const canvas = document.createElement("canvas");
     canvas.width = width; canvas.height = height;
     const c = canvas.getContext("2d");
