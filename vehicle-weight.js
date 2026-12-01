@@ -68,10 +68,11 @@
 
   function renderInput() {
     const count = Number(axleCount.value || 3);
-    pressureWrap.hidden = false;
-    pressureInput.disabled = count !== 5;
-    $("weightPressureMinus").disabled = count !== 5;
-    $("weightPressurePlus").disabled = count !== 5;
+    const hasPressure = count === 5;
+    pressureWrap.hidden = !hasPressure;
+    pressureInput.disabled = !hasPressure;
+    $("weightPressureMinus").disabled = !hasPressure;
+    $("weightPressurePlus").disabled = !hasPressure;
     diagram.replaceChildren();
     const front = document.createElement("div");
     front.className = "weight-truck-caption";
@@ -565,17 +566,27 @@
   }
   $("weightQueryYear").addEventListener("change", refreshRecords);
 
+  window.addEventListener("pageshow", () => {
+    if (!page.hidden && !inputPanel.hidden) renderInput();
+  });
+
   window.vehicleWeightOpen = async () => {
     if (!ctx.teamId || !ctx.client) {
       $("weightSaveStatus").textContent = "차량 데이터 로딩 중입니다. 잠시 후 다시 열어 주세요.";
       return;
     }
-    if (!checkDate.value) { try { checkDate.value=localStorage.getItem("vehicleWeightLastCheckDate")||today(); } catch (_) { checkDate.value=today(); } }
+    const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value || "") && !Number.isNaN(Date.parse(value + "T00:00:00"));
+    if (!validDate(checkDate.value)) {
+      let savedDate = "";
+      try { savedDate = localStorage.getItem("vehicleWeightLastCheckDate") || ""; } catch (_) {}
+      checkDate.value = validDate(savedDate) ? savedDate : today();
+    }
     await fillVehicleSelects();
     if (!vehicleSelect.value) setDefaultPlate();
     initYearOptions();
     renderInput();
     await loadInputRecord();
+    renderInput();
     await refreshRecords();
   };
 })();
