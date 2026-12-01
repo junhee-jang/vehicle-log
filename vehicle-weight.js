@@ -95,11 +95,12 @@
   const getCustomPlateAxles = () => { try { return JSON.parse(localStorage.getItem(customPlateAxleStorageKey) || "{}"); } catch (_) { return {}; } };
   const saveCustomPlateAxle = (plate, count) => { const map = getCustomPlateAxles(); map[plate] = Number(count); localStorage.setItem(customPlateAxleStorageKey, JSON.stringify(map)); }
 
-  function currentTotals() {
+  function currentTotals(preview = null) {
     const count = Number(axleCount.value || 3);
     const axles = [];
     for (let i = 1; i <= count; i++) {
-      const item = wheels[String(i)] || {};
+      const item = { ...(wheels[String(i)] || {}) };
+      if (preview && preview.axle === i) item[preview.side] = preview.value;
       const left = numberOrNull(item.left);
       const right = numberOrNull(item.right);
       axles.push({ left, right, total: (left || 0) + (right || 0) });
@@ -147,8 +148,8 @@
     renderSummary();
   }
 
-  function renderSummary() {
-    const data = currentTotals();
+  function renderSummary(preview = null) {
+    const data = currentTotals(preview);
     summaryBody.replaceChildren();
     data.axles.forEach((item, index) => {
       const row = document.createElement("tr");
@@ -161,7 +162,7 @@
     });
     const finalRow = document.createElement("tr");
     finalRow.style.fontWeight = "800";
-    ["총중량", "", "", fmt(data.total)].forEach(value => {
+    ["총 중량", "", "", fmt(data.total)].forEach(value => {
       const cell = document.createElement("td");
       cell.textContent = value;
       finalRow.appendChild(cell);
@@ -212,25 +213,19 @@
   });
   tireValue.addEventListener("input", () => {
     if (!activeTire) return;
-    const key = String(activeTire.axle);
-    wheels[key] ||= {};
     const raw = tireValue.value.trim();
-    if (raw === "") delete wheels[key][activeTire.side];
-    else if (numberOrNull(raw) != null) wheels[key][activeTire.side] = Number(raw);
-    renderSummary();
+    const value = raw === "" ? null : numberOrNull(raw);
+    renderSummary(value === null && raw !== "" ? null : {
+      axle: activeTire.axle, side: activeTire.side, value
+    });
   });
   $("weightTireCancel").addEventListener("click", () => {
-    if (activeTire) {
-      const key = String(activeTire.axle);
-      const raw = tireValue.value.trim();
-      if (raw === "") {
-        if (wheels[key]) delete wheels[key][activeTire.side];
-      } else if (numberOrNull(raw) != null) {
-        wheels[key] ||= {};
-        wheels[key][activeTire.side] = Number(raw);
-      }
-    }
+    // 입력 중인 값은 임시 미리보기일 뿐이므로 취소 시 저장값을 건드리지 않습니다.
     tireDialog.close();
+    activeTire = null;
+    renderInput();
+  });
+  tireDialog.addEventListener("cancel", () => {
     activeTire = null;
     renderInput();
   });
