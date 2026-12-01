@@ -1278,9 +1278,30 @@
 <header class="weight-header"><div class="weight-header-copy"><h1>차량제원 입력</h1><p>차량별 · 날짜별 바퀴 중량 기록</p></div><button class="secondary weight-back" id="weightBackButton" type="button">메인으로</button></header>
 <nav class="weight-tabs" aria-label="차량제원 기능"><button type="button" class="active" data-weight-tab="input" aria-pressed="true">1. 차량제원 입력</button><button type="button" data-weight-tab="query" aria-pressed="false">2. 조회</button></nav>
 <section id="weightInputPanel"><div class="weight-panel"><h2>점검 정보</h2><div class="weight-form-grid"><div class="weight-field"><label for="weightCheckDate">점검 날짜</label><input type="date" id="weightCheckDate"></div><div class="weight-field"><label for="weightAxleCount">차량 축 수</label><select id="weightAxleCount"><option value="3">3축 차량</option><option value="5">5축 차량</option></select></div><div class="weight-field"><label for="weightVehicleSelect">차량번호</label><div class="weight-input-vehicle-row"><select id="weightVehicleSelect" aria-label="차량번호"><option value="006너9866">006너9866</option></select><button type="button" id="weightInputAddVehicle" class="weight-plate-action weight-plate-add" aria-label="차량번호 추가">+</button></div></div><div class="weight-field"><label for="weightRentalType">임차구분</label><select id="weightRentalType"><option value="임차" selected>임차</option><option value="도공">도공</option></select></div><div class="weight-field" id="weightPressureWrap"><label for="weightPressure">축 압값 (5축)</label><div class="weight-pressure"><button type="button" id="weightPressureMinus" aria-label="축 압값 10 낮추기">−</button><input type="number" id="weightPressure" min="0" step="10" value="70" inputmode="numeric"><button type="button" id="weightPressurePlus" aria-label="축 압값 10 높이기">＋</button></div></div></div></div>
-<div class="weight-input-layout"><div class="weight-panel"><h2>바퀴별 중량 입력</h2><p class="weight-truck-caption">차량을 위에서 본 그림 · 타이어를 눌러 중량 입력 (kg)</p><div class="weight-truck" id="weightTruckDiagram"></div></div><div class="weight-panel"><h2>축별 자동 계산표</h2><div class="weight-summary-meta" id="weightSummaryMeta"></div><div class="weight-summary-wrap"><table class="weight-summary-table"><thead><tr><th>축</th><th>좌측</th><th>우측</th><th>합계</th></tr></thead><tbody id="weightSummaryBody"></tbody></table></div><div class="weight-total-card"><span>차량 총중량</span><strong id="weightTotal">0 kg</strong></div><div class="weight-actions"><button type="button" id="weightCopyImageButton">표 이미지 복사</button><button type="button" id="weightDownloadImageButton">이미지 저장</button><button type="button" class="weight-save" id="weightSaveButton">기록 저장</button></div><p class="weight-status" id="weightSaveStatus" role="status" aria-live="polite"></p></div></div></section>
+<div class="weight-input-layout"><div class="weight-panel"><h2>바퀴별 중량 입력</h2><p class="weight-truck-caption">차량을 위에서 본 그림 · 타이어를 눌러 중량 입력 (kg)</p><div class="weight-truck" id="weightTruckDiagram"></div></div><div class="weight-panel"><h2>축별 자동 계산표</h2><div class="weight-summary-meta" id="weightSummaryMeta"></div><div class="weight-summary-wrap"><table class="weight-summary-table"><thead><tr><th>축</th><th>좌측</th><th>우측</th><th>합계</th></tr></thead><tbody id="weightSummaryBody"></tbody></table></div><div class="weight-total-card"><span>차량 총 중량</span><strong id="weightTotal">0 kg</strong></div><div class="weight-actions"><button type="button" id="weightCopyImageButton">표 이미지 복사</button><button type="button" id="weightDownloadImageButton">이미지 저장</button><button type="button" class="weight-save" id="weightSaveButton">기록 저장</button><button type="button" class="weight-delete" id="weightDeleteButton">삭제</button></div><p class="weight-status" id="weightSaveStatus" role="status" aria-live="polite"></p></div></div></section>
 <section id="weightQueryPanel" hidden><div class="weight-panel"><nav class="weight-query-tabs" aria-label="조회 방식"><button type="button" class="active" data-weight-query="vehicle" aria-pressed="true">차량별 조회</button><button type="button" data-weight-query="year" aria-pressed="false">연도별 조회</button></nav><div class="weight-query-controls"><div id="weightQueryVehicleWrap"><label for="weightQueryAxle">차량 축 수</label><select id="weightQueryAxle"><option value="3" selected>3축 차량</option><option value="5">5축 차량</option></select><label for="weightQueryVehicle" class="weight-query-second-label">차량번호</label><select id="weightQueryVehicle"></select></div><div id="weightQueryYearWrap" hidden><label for="weightQueryYear">조회 연도</label><select id="weightQueryYear"></select></div></div><div class="weight-records-wrap"><table class="weight-records-table"><thead><tr><th>점검 날짜</th><th>차량번호</th><th>축 수</th><th>축 압값</th><th>1축</th><th>2축</th><th>3축</th><th>4축</th><th>5축</th><th>총중량</th></tr></thead><tbody id="weightRecordsBody"><tr><td class="weight-empty" colspan="10">조회할 차량을 선택해 주세요.</td></tr></tbody></table></div><div class="weight-actions"><button type="button" id="weightQueryCopyButton">조회표 이미지 복사</button><button type="button" id="weightQueryDownloadButton">조회표 이미지 저장</button></div><p class="weight-status" id="weightQueryStatus" role="status" aria-live="polite"></p></div></section>
 <dialog class="weight-dialog" id="weightTireDialog"><form class="weight-dialog-inner" id="weightTireForm"><h3 id="weightTireDialogTitle">바퀴 중량 입력</h3><label for="weightTireValue">중량 (kg)</label><input type="number" id="weightTireValue" min="0" step="1" inputmode="numeric" placeholder="중량 입력"><div class="weight-dialog-actions"><button type="button" id="weightTireCancel">취소</button><button type="submit">적용</button></div></form></dialog>
+<dialog class="weight-dialog" id="weightMessageDialog" aria-labelledby="weightMessageTitle">
+  <div class="weight-dialog-inner">
+    <h3 id="weightMessageTitle">안내</h3>
+    <p id="weightMessageText" class="weight-message-text"></p>
+    <div class="weight-dialog-actions">
+      <button type="button" id="weightMessageCancel" hidden>취소</button>
+      <button type="button" id="weightMessageOk">확인</button>
+    </div>
+  </div>
+</dialog>
+<dialog class="weight-dialog" id="weightVehicleAddDialog">
+  <form class="weight-dialog-inner" id="weightVehicleAddForm">
+    <h3>차량번호 추가</h3>
+    <label for="weightVehicleAddInput">차량번호를 입력하세요</label>
+    <input id="weightVehicleAddInput" type="text" autocomplete="off" maxlength="20" placeholder="예: 123가4567" required>
+    <div class="weight-dialog-actions">
+      <button type="button" id="weightVehicleAddCancel">취소</button>
+      <button type="submit">추가</button>
+    </div>
+  </form>
+</dialog>
 </section>
   <section class="documents-page" id="documentsPage" hidden>
     <header class="documents-header">
@@ -4452,7 +4473,15 @@
             const routeCell = "<td colspan='6' x:MergeAcross='5' align='center' valign='middle' style='" + routeStyle + "'>" + route + "</td>";
             return "<tr>" + dateCell + normalCells + routeCell + "</tr>";
           }).join("");
-          const html = "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:x='urn:schemas-microsoft-com:office:excel' xmlns='http://www.w3.org/TR/REC-html40'><head><meta http-equiv='Content-Type' content='text/html; charset=utf-8'><meta name='ProgId' content='Excel.Sheet'><meta name='Generator' content='Microsoft Excel 16'><style><!--table{border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;}td{mso-font-charset:129;}--></style></head><body><table border='0' cellpadding='0' cellspacing='0'><!--StartFragment-->" + htmlRows + "<!--EndFragment--></table></body></html>";
+          const html = "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:x='urn:schemas-microsoft-com:office:excel' xmlns='http://www.w3.org/TR/REC-html40'><head><meta http-equiv='Content-Type' content='text/html; charset=utf-8'><meta name='ProgId' content='Excel.Sheet'><meta name='Generator' content='Microsoft Excel 16'><style><!--table{border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;}td{mso-font-charset:129;}-->
+/* 차량 제원 화면 보완 */
+.weight-truck-body{border-color:#79d7b0!important;background:linear-gradient(180deg,#31594d,#223b35)!important;color:#e8fff5!important}
+.weight-tire{border-color:#79d7b0!important;background:linear-gradient(180deg,#31594d,#223b35)!important}
+.weight-tire.has-value{border-color:#a4f0d1!important;background:linear-gradient(180deg,#3b705e,#294b40)!important}
+.weight-summary-table th:first-child,.weight-summary-table td:first-child{background:#263a33;color:#b7efd8;font-weight:800}
+.weight-delete{border:1px solid #76504f!important;background:#382827!important;color:#ffd9d6!important}
+.weight-message-text{margin:0;color:#dce4ec;font-size:13px;line-height:1.55;white-space:pre-line}
+</style></head><body><table border='0' cellpadding='0' cellspacing='0'><!--StartFragment-->" + htmlRows + "<!--EndFragment--></table></body></html>";
           const item = new ClipboardItem({
             "text/html": new Blob([html], { type: "text/html" }),
             "text/plain": new Blob([text], { type: "text/plain" })
