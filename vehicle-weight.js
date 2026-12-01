@@ -30,6 +30,12 @@
   const setDefaultPlate = () => { vehicleSelect.value = defaultPlateByAxle[Number(axleCount.value)] || ""; };
   const numberOrNull = value => value === "" || value == null ? null : (Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null);
   const fmt = value => value == null ? "—" : Math.round(Number(value)).toLocaleString("ko-KR");
+  const customPlateStorageKey = "vehicleWeightCustomPlates";
+  const getCustomPlates = () => {
+    try { return JSON.parse(localStorage.getItem(customPlateStorageKey) || "[]").filter(Boolean); }
+    catch (_) { return []; }
+  };
+  const saveCustomPlates = values => localStorage.setItem(customPlateStorageKey, JSON.stringify([...new Set(values)].filter(Boolean)));
 
   function currentTotals() {
     const count = Number(axleCount.value || 3);
@@ -102,6 +108,20 @@
       finalRow.appendChild(cell);
     });
     summaryBody.appendChild(finalRow);
+    const meta = $("weightSummaryMeta");
+    if (meta) {
+      meta.replaceChildren();
+      [
+        "점검일 " + (checkDate.value || "미선택"),
+        Number(axleCount.value) + "축",
+        $("weightRentalType").value || "임차",
+        "차량번호 " + (vehicleSelect.value || "미입력")
+      ].forEach(label => {
+        const item = document.createElement("span");
+        item.textContent = label;
+        meta.appendChild(item);
+      });
+    }
     if (Number(axleCount.value) === 5) {
       const pressureRow = document.createElement("tr");
       const pressureTitle = document.createElement("td");
@@ -141,7 +161,30 @@
     activeTire = null;
     renderInput();
   });
-  $("weightTireCancel").addEventListener("click", () => tireDialog.close());
+  tireValue.addEventListener("input", () => {
+    if (!activeTire) return;
+    const key = String(activeTire.axle);
+    wheels[key] ||= {};
+    const raw = tireValue.value.trim();
+    if (raw === "") delete wheels[key][activeTire.side];
+    else if (numberOrNull(raw) != null) wheels[key][activeTire.side] = Number(raw);
+    renderSummary();
+  });
+  $("weightTireCancel").addEventListener("click", () => {
+    if (activeTire) {
+      const key = String(activeTire.axle);
+      const raw = tireValue.value.trim();
+      if (raw === "") {
+        if (wheels[key]) delete wheels[key][activeTire.side];
+      } else if (numberOrNull(raw) != null) {
+        wheels[key] ||= {};
+        wheels[key][activeTire.side] = Number(raw);
+      }
+    }
+    tireDialog.close();
+    activeTire = null;
+    renderInput();
+  });
 
   axleCount.addEventListener("change", () => {
     setDefaultPlate();
@@ -164,9 +207,9 @@
 
   async function vehicleNumbers() {
     const values = [
+      defaultPlateByAxle[3], defaultPlateByAxle[5], ...getCustomPlates(),
       ...(ctx.vehicles || []).map(item => item.vehicle_number),
-      ctx.selectedVehicle,
-      vehicleSelect.value
+      ctx.selectedVehicle, vehicleSelect.value
     ].filter(Boolean);
     if (ctx.client && ctx.teamId) {
       const { data, error } = await ctx.client.from("vehicle_weight_checks")
@@ -181,8 +224,8 @@
     const select = $("weightQueryVehicle");
     const previous = select.value;
     select.replaceChildren();
-    [...new Set([...numbers, defaultPlateByAxle[3], defaultPlateByAxle[5]])]
-      .filter(Boolean).sort((a, b) => a.localeCompare(b, "ko")).forEach(number => {
+    [...new Set([defaultPlateByAxle[3], defaultPlateByAxle[5], ...getCustomPlates(), ...numbers])]
+      .filter(Boolean).forEach(number => {
         const option = document.createElement("option");
         option.value = number;
         option.textContent = number;
@@ -190,7 +233,7 @@
       });
     if (select.options.length) {
       select.value = [...select.options].some(option => option.value === previous)
-        ? previous : (ctx.selectedVehicle || defaultPlateByAxle[3]);
+        ? previous : defaultPlateByAxle[3];
     }
   }
 
@@ -433,6 +476,9 @@
   $("weightSaveButton").addEventListener("click", saveRecord);
   vehicleSelect.addEventListener("change", loadInputRecord);
   checkDate.addEventListener("change", loadInputRecord);
+  checkDate.addEventListener("change", renderSummary);
+  vehicleSelect.addEventListener("input", renderSummary);
+  $("weightRentalType").addEventListener("change", renderSummary);
   $("weightBackButton").addEventListener("click", ctx.returnHome);
 
   document.querySelectorAll("[data-weight-tab]").forEach(button => button.addEventListener("click", () => {
@@ -459,6 +505,41 @@
     refreshRecords();
   }));
   $("weightQueryVehicle").addEventListener("change", refreshRecords);
+  $("weightQueryEditVehicle").addEventListener("click", () => {
+    const select = $("weightQueryVehicle");
+    const oldNumber = select.value;
+    if (!oldNumber) return;
+    const nextNumber = window.prompt("변경할 차량번호를 입력하세요. 기존 번호를 새 번호로 목록에서 덮어씁니다.", oldNumber);
+    if (nextNumber == null) return;
+    const cleaned = nextNumber.trim();
+    if (!cleaned) { alert("차량번호를 입력해 주세요."); return; }
+    const custom = getCustomPlates().filter(number => number !== oldNumber);
+    custom.push(cleaned);
+    saveCustomPlates(custom);
+    const option = [...select.options].find(item => item.value === oldNumber);
+    if (option) option.remove();
+    const replacement = document.createElement("option");
+    replacement.value = cleaned; replacement.textContent = cleaned;
+    select.appendChild(replacement); select.value = cleaned;
+    refreshRecords();
+  });
+  $("weightQueryAddVehicle").addEventListener("click", () => {
+    const raw = window.prompt("추가할 차량번호를 입력하세요.");
+    if (raw == null) return;
+    const number = raw.trim();
+    if (!number) { alert("차량번호를 입력해 주세요."); return; }
+    const custom = getCustomPlates();
+    if (!custom.includes(number)) custom.push(number);
+    saveCustomPlates(custom);
+    const select = $("weightQueryVehicle");
+    if (![...select.options].some(option => option.value === number)) {
+      const option = document.createElement("option");
+      option.value = number; option.textContent = number;
+      select.appendChild(option);
+    }
+    select.value = number;
+    refreshRecords();
+  });
 
   function initYearOptions() {
     const select = $("weightQueryYear");
