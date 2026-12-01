@@ -393,8 +393,8 @@
 
   function buildImage(source, heading) {
     const width = 1080, margin = 20, metaH = 62, tableHeadH = 42, rowH = 42, sectionGap = 18;
-    const sectionHeights = source.map(record => metaH + tableHeadH + Math.max(1, Number(record.axle_count || 3)) * rowH + 18);
-    const height = margin + 54 + source.reduce((sum, _, i) => sum + sectionHeights[i] + (i ? sectionGap : 0), 0) + margin;
+    const sectionHeights = source.map(record => metaH + tableHeadH + Math.max(1, Number(record.axle_count || 3)) * rowH + 45 + sectionGap);
+    const height = margin + 54 + source.reduce((sum, value) => sum + value, 0) + margin;
     const canvas = document.createElement("canvas");
     canvas.width = width; canvas.height = height;
     const c = canvas.getContext("2d");
