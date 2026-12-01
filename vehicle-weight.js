@@ -31,6 +31,7 @@
   const numberOrNull = value => value === "" || value == null ? null : (Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null);
   const fmt = value => value == null ? "—" : Math.round(Number(value)).toLocaleString("ko-KR");
   const customPlateStorageKey = "vehicleWeightCustomPlates";
+  const customPlateAxleStorageKey = "vehicleWeightCustomPlateAxles";
   const plateAliasStorageKey = "vehicleWeightPlateAliases";
   const getPlateAliases = () => {
     try { return JSON.parse(localStorage.getItem(plateAliasStorageKey) || "{}"); }
@@ -47,6 +48,8 @@
     catch (_) { return []; }
   };
   const saveCustomPlates = values => localStorage.setItem(customPlateStorageKey, JSON.stringify([...new Set(values)].filter(Boolean)));
+  const getCustomPlateAxles = () => { try { return JSON.parse(localStorage.getItem(customPlateAxleStorageKey) || "{}"); } catch (_) { return {}; } };
+  const saveCustomPlateAxle = (plate, count) => { const map = getCustomPlateAxles(); map[plate] = Number(count); localStorage.setItem(customPlateAxleStorageKey, JSON.stringify(map)); }
 
   function currentTotals() {
     const count = Number(axleCount.value || 3);
@@ -123,10 +126,10 @@
     if (meta) {
       meta.replaceChildren();
       [
-        "점검일 " + (checkDate.value || "미선택"),
-        Number(axleCount.value) + "축",
-        $("weightRentalType").value || "임차",
-        "차량번호 " + (vehicleSelect.value || "미입력")
+        "점검 날짜　" + (checkDate.value || "미선택"),
+        "차량 축수　" + Number(axleCount.value) + "축",
+        "임차 구분　" + ($("weightRentalType").value || "임차"),
+        "차량번호　　" + (vehicleSelect.value || "미입력")
       ].forEach(label => {
         const item = document.createElement("span");
         item.textContent = label;
@@ -197,9 +200,10 @@
     renderInput();
   });
 
-  axleCount.addEventListener("change", () => {
+  axleCount.addEventListener("change", async () => {
     setDefaultPlate();
     if (Number(axleCount.value) === 5 && !pressureInput.value) pressureInput.value = "70";
+    await fillVehicleSelects();
     renderInput();
     loadInputRecord();
   });
@@ -216,36 +220,29 @@
     renderSummary();
   });
 
-  async function vehicleNumbers() {
-    const values = [
-      resolvePlate(defaultPlateByAxle[3]), resolvePlate(defaultPlateByAxle[5]), ...getCustomPlates().map(resolvePlate),
-      ...(ctx.vehicles || []).map(item => item.vehicle_number),
-      ctx.selectedVehicle, vehicleSelect.value
-    ].filter(Boolean);
+  async function vehicleNumbersByAxle() {
+    const grouped = { 3: new Set([resolvePlate(defaultPlateByAxle[3])]), 5: new Set([resolvePlate(defaultPlateByAxle[5])]) };
+    const customAxles = getCustomPlateAxles();
+    getCustomPlates().forEach(number => { const count = Number(customAxles[number] || 3); if (grouped[count]) grouped[count].add(resolvePlate(number)); });
+    (ctx.vehicles || []).forEach(item => { const count = Number(item.axle_count || 3); if (grouped[count] && item.vehicle_number) grouped[count].add(resolvePlate(item.vehicle_number)); });
     if (ctx.client && ctx.teamId) {
-      const { data, error } = await ctx.client.from("vehicle_weight_checks")
-        .select("vehicle_number").eq("team_id", ctx.teamId);
-      if (!error) (data || []).forEach(item => values.push(item.vehicle_number));
+      const { data, error } = await ctx.client.from("vehicle_weight_checks").select("vehicle_number,axle_count").eq("team_id", ctx.teamId);
+      if (!error) (data || []).forEach(item => { const count = Number(item.axle_count || 3); if (grouped[count] && item.vehicle_number) grouped[count].add(resolvePlate(item.vehicle_number)); });
     }
-    return [...new Set(values)].sort((a, b) => a.localeCompare(b, "ko"));
+    return { 3: [...grouped[3]].sort((a,b) => a.localeCompare(b,"ko")), 5: [...grouped[5]].sort((a,b) => a.localeCompare(b,"ko")) };
   }
-
+  function renderInputVehicleOptions(grouped) {
+    const list = $("weightInputVehicleOptions"); if (!list) return;
+    list.replaceChildren();
+    (grouped[Number(axleCount.value)] || []).forEach(number => { const option=document.createElement("option"); option.value=number; list.appendChild(option); });
+  }
   async function fillVehicleSelects() {
-    const numbers = await vehicleNumbers();
-    const select = $("weightQueryVehicle");
-    const previous = select.value;
+    const grouped = await vehicleNumbersByAxle(), axleSelect=$("weightQueryAxle"), select=$("weightQueryVehicle");
+    const previous=select.value, count=Number(axleSelect.value||3);
     select.replaceChildren();
-    [...new Set([resolvePlate(defaultPlateByAxle[3]), resolvePlate(defaultPlateByAxle[5]), ...getCustomPlates().map(resolvePlate), ...numbers.map(resolvePlate)])]
-      .filter(Boolean).forEach(number => {
-        const option = document.createElement("option");
-        option.value = number;
-        option.textContent = number;
-        select.appendChild(option);
-      });
-    if (select.options.length) {
-      select.value = [...select.options].some(option => option.value === previous)
-        ? previous : defaultPlateByAxle[3];
-    }
+    (grouped[count]||[]).forEach(number=>{const option=document.createElement("option");option.value=number;option.textContent=number;select.appendChild(option);});
+    if(select.options.length) select.value=[...select.options].some(option=>option.value===previous)?previous:(grouped[count].includes(resolvePlate(defaultPlateByAxle[count]))?resolvePlate(defaultPlateByAxle[count]):select.options[0].value);
+    renderInputVehicleOptions(grouped);
   }
 
   async function loadInputRecord() {
@@ -371,6 +368,7 @@
     try {
       let query = ctx.client.from("vehicle_weight_checks").select("*").eq("team_id", ctx.teamId);
       if (queryMode === "vehicle") {
+        if ($("weightQueryAxle").value) query = query.eq("axle_count", Number($("weightQueryAxle").value));
         if ($("weightQueryVehicle").value) query = query.eq("vehicle_number", $("weightQueryVehicle").value);
       } else {
         const year = $("weightQueryYear").value;
@@ -388,39 +386,40 @@
   }
 
   function buildImage(source, heading) {
-    const width = 1120;
-    const blockHeight = 250;
+    const width = 1280;
+    const blockHeight = 190;
     const canvas = document.createElement("canvas");
     canvas.width = width;
-    canvas.height = Math.max(300, 112 + source.length * blockHeight);
+    canvas.height = Math.max(270, 96 + source.length * blockHeight);
     const c = canvas.getContext("2d");
     c.fillStyle = "#f2f5f7"; c.fillRect(0, 0, canvas.width, canvas.height);
-    c.fillStyle = "#17212d"; c.fillRect(0, 0, width, 92);
+    c.fillStyle = "#17212d"; c.fillRect(0, 0, width, 78);
     c.fillStyle = "#fff"; c.font = "bold 30px sans-serif"; c.fillText(heading, 42, 42);
     c.fillStyle = "#c5d0dc"; c.font = "16px sans-serif"; c.fillText("차량 중량 점검 기록 · 단위 kg", 44, 70);
     source.forEach((record, index) => {
-      const y = 108 + index * blockHeight;
+      const y = 90 + index * blockHeight;
       const sums = recordTotals(record);
       c.fillStyle = "#fff"; c.strokeStyle = "#d7dde4"; c.lineWidth = 1;
-      c.beginPath(); c.roundRect(28, y, width - 56, blockHeight - 16, 14); c.fill(); c.stroke();
+      c.beginPath(); c.roundRect(28, y, width - 56, blockHeight - 12, 14); c.fill(); c.stroke();
       c.fillStyle = "#17212d"; c.font = "bold 22px sans-serif";
-      c.fillText(record.check_date + "  ·  " + record.axle_count + "축  ·  " + (record.rental_type || "임차") + "  ·  " + record.vehicle_number, 52, y + 34);
+      c.fillText(record.check_date + "  ·  " + record.axle_count + "축  ·  " + (record.rental_type || "임차") + "  ·  " + record.vehicle_number, 52, y + 30);
       c.fillStyle = "#627080"; c.font = "15px sans-serif";
-      c.fillText(record.axle_count === 5 ? "축압값 " + (record.axle_pressure ?? 70) : "축압값 해당 없음", 54, y + 60);
+      c.fillText(record.axle_count === 5 ? "축압값 " + (record.axle_pressure ?? 70) : "축압값 해당 없음", 54, y + 53);
       const x = [55, 255, 465, 680];
       c.fillStyle = "#657180"; c.font = "bold 14px sans-serif";
-      ["축", "좌측", "우측", "축 합계"].forEach((label, i) => c.fillText(label, x[i], y + 91));
-      c.strokeStyle = "#e3e8ed"; c.beginPath(); c.moveTo(48, y + 100); c.lineTo(width - 48, y + 100); c.stroke();
+      ["축", "좌측", "우측", "축 합계"].forEach((label, i) => c.fillText(label, x[i], y + 78));
+      c.strokeStyle = "#e3e8ed"; c.beginPath(); c.moveTo(48, y + 86); c.lineTo(width - 48, y + 86); c.stroke();
+      [220, 430, 650].forEach(vx => { c.beginPath(); c.moveTo(vx, y + 62); c.lineTo(vx, y + 160); c.stroke(); });
       c.fillStyle = "#263342"; c.font = "16px sans-serif";
       sums.axles.forEach((item, i) => {
-        const yy = y + 126 + i * 21;
+        const yy = y + 109 + i * 17;
         c.fillText((i + 1) + "축", x[0], yy);
         c.fillText(fmt(item.left), x[1], yy);
         c.fillText(fmt(item.right), x[2], yy);
         c.fillText(fmt(item.total), x[3], yy);
       });
       c.fillStyle = "#176b55"; c.font = "bold 21px sans-serif";
-      c.fillText("총중량  " + fmt(sums.total) + " kg", 850, y + 145);
+      c.fillText("총중량  " + fmt(sums.total) + " kg", 920, y + 130);
     });
     return canvas;
   }
@@ -485,7 +484,6 @@
   });
 
   $("weightSaveButton").addEventListener("click", saveRecord);
-  vehicleSelect.addEventListener("change", loadInputRecord);
   checkDate.addEventListener("change", loadInputRecord);
   checkDate.addEventListener("change", renderSummary);
   vehicleSelect.addEventListener("input", renderSummary);
@@ -515,50 +513,17 @@
     $("weightQueryYearWrap").hidden = queryMode !== "year";
     refreshRecords();
   }));
+  $("weightQueryAxle").addEventListener("change", async () => { await fillVehicleSelects(); await refreshRecords(); });
   $("weightQueryVehicle").addEventListener("change", refreshRecords);
-  $("weightQueryEditVehicle").addEventListener("click", async () => {
-    const select = $("weightQueryVehicle");
-    const oldNumber = select.value;
-    if (!oldNumber) return;
-    const nextNumber = window.prompt("변경할 차량번호를 입력하세요.", oldNumber);
-    if (nextNumber == null) return;
-    const cleaned = nextNumber.trim();
-    if (!cleaned) { alert("차량번호를 입력해 주세요."); return; }
-    if (cleaned === oldNumber) return;
-    if (!window.confirm(oldNumber + " 차량번호를 " + cleaned + "로 변경할까요?\n저장된 해당 차량 기록의 번호도 모두 변경됩니다.")) return;
-    try {
-      const { error } = await ctx.client.from("vehicle_weight_checks").update({ vehicle_number: cleaned })
-        .eq("team_id", ctx.teamId).eq("vehicle_number", oldNumber);
-      if (error) throw error;
-      savePlateAlias(oldNumber, cleaned);
-      const custom = getCustomPlates().filter(number => number !== oldNumber);
-      if (!custom.includes(cleaned)) custom.push(cleaned);
-      saveCustomPlates(custom);
-      await fillVehicleSelects();
-      select.value = cleaned;
-      await refreshRecords();
-    } catch (error) {
-      console.error("차량번호 변경 실패", error);
-      alert("차량번호를 변경하지 못했습니다. 같은 날짜에 변경할 번호의 기록이 이미 있는지 확인해 주세요.");
-    }
+  $("weightInputAddVehicle").addEventListener("click", async () => {
+    const raw=window.prompt("추가할 차량번호를 입력하세요."); if(raw==null)return;
+    const number=raw.trim(); if(!number){alert("차량번호를 입력해 주세요.");return;}
+    const custom=getCustomPlates(); if(!custom.includes(number))custom.push(number);
+    saveCustomPlates(custom); saveCustomPlateAxle(number,axleCount.value); vehicleSelect.value=number;
+    await fillVehicleSelects(); renderSummary();
   });
-  $("weightQueryAddVehicle").addEventListener("click", () => {
-    const raw = window.prompt("추가할 차량번호를 입력하세요.");
-    if (raw == null) return;
-    const number = raw.trim();
-    if (!number) { alert("차량번호를 입력해 주세요."); return; }
-    const custom = getCustomPlates();
-    if (!custom.includes(number)) custom.push(number);
-    saveCustomPlates(custom);
-    const select = $("weightQueryVehicle");
-    if (![...select.options].some(option => option.value === number)) {
-      const option = document.createElement("option");
-      option.value = number; option.textContent = number;
-      select.appendChild(option);
-    }
-    select.value = number;
-    refreshRecords();
-  });
+  vehicleSelect.addEventListener("focus", fillVehicleSelects);
+  vehicleSelect.addEventListener("change", () => { renderSummary(); loadInputRecord(); });
 
   function initYearOptions() {
     const select = $("weightQueryYear");
@@ -578,8 +543,8 @@
       $("weightSaveStatus").textContent = "차량 데이터 로딩 중입니다. 잠시 후 다시 열어 주세요.";
       return;
     }
-    await fillVehicleSelects();
     if (!checkDate.value) checkDate.value = today();
+    await fillVehicleSelects();
     if (!vehicleSelect.value) setDefaultPlate();
     initYearOptions();
     renderInput();
