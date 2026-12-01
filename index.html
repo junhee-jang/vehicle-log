@@ -841,7 +841,15 @@
       .route-chip { background: #fff !important; color: #111 !important; border-color: #aaa; }
       .distance strong { color: #111 !important; }
     }
-  </style>
+  
+/* 점검정보: 입력칸은 제목이 잘리지 않는 최소 폭을 확보하고, 화면 너비에 맞춰 줄바꿈 */
+#weightInputPanel .weight-form-grid{grid-template-columns:repeat(auto-fit,minmax(132px,1fr));align-items:start}
+#weightInputPanel .weight-field{min-width:0}
+#weightInputPanel .weight-field label{white-space:nowrap;overflow:visible;text-overflow:clip}
+#weightInputPanel .weight-field input,#weightInputPanel .weight-field select{min-width:0;box-sizing:border-box}
+#weightInputPanel .weight-input-vehicle-row{min-width:0}
+@media(max-width:650px){#weightInputPanel .weight-form-grid{grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px}}
+</style>
 </head>
 <body class="login-required">
 <datalist id="vehicleNumberOptions"></datalist>
