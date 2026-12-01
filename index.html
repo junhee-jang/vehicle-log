@@ -1512,6 +1512,8 @@
   }
   $("eventUnitPrice").addEventListener("input", calculateFuelAmount);
   $("eventCost").addEventListener("input", calculateFuelAmount);
+  // 기본값은 포커스 시 전체 선택해 바로 새 금액/수량을 입력할 수 있게 합니다.
+  ["eventCost", "eventAmount"].forEach(id => $(id).addEventListener("focus", event => event.target.select()));
   updateFuelFields();
   $("weather").addEventListener("change", () => {
     $("customWeather").classList.toggle("hidden", $("weather").value !== "기타");
@@ -2081,7 +2083,7 @@
         throw new Error("숫자 입력값을 확인해 주세요.");
       }
       addedEvent = {
-        time: (() => { const now = localDateTimeString(new Date()); const selectedDate = $("date").value || localDateString(new Date()); return isFluid ? selectedDate + now.slice(10) : now; })(),
+        time: (() => { const now = localDateTimeString(new Date()); const selectedDate = $("date").value || localDateString(new Date()); return selectedDate + (isFluid ? now.slice(10) : "T12:00"); })(),
         type,
         shop: shopName,
         unitPrice,
