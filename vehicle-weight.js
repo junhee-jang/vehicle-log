@@ -232,9 +232,10 @@
     return { 3: [...grouped[3]].sort((a,b) => a.localeCompare(b,"ko")), 5: [...grouped[5]].sort((a,b) => a.localeCompare(b,"ko")) };
   }
   function renderInputVehicleOptions(grouped) {
-    const list = $("weightInputVehicleOptions"); if (!list) return;
-    list.replaceChildren();
-    (grouped[Number(axleCount.value)] || []).forEach(number => { const option=document.createElement("option"); option.value=number; list.appendChild(option); });
+    const list = $("weightVehicleSelect"); if (!list) return;
+    const selected = list.value; list.replaceChildren();
+    (grouped[Number(axleCount.value)] || []).forEach(number => { const option=document.createElement("option"); option.value=number; option.textContent=number; list.appendChild(option); });
+    if ([...list.options].some(option => option.value === selected)) list.value = selected;
   }
   async function fillVehicleSelects() {
     const grouped = await vehicleNumbersByAxle(), axleSelect=$("weightQueryAxle"), select=$("weightQueryVehicle");
@@ -519,8 +520,8 @@
     const raw=window.prompt("추가할 차량번호를 입력하세요."); if(raw==null)return;
     const number=raw.trim(); if(!number){alert("차량번호를 입력해 주세요.");return;}
     const custom=getCustomPlates(); if(!custom.includes(number))custom.push(number);
-    saveCustomPlates(custom); saveCustomPlateAxle(number,axleCount.value); vehicleSelect.value=number;
-    await fillVehicleSelects(); renderSummary();
+    saveCustomPlates(custom); saveCustomPlateAxle(number,axleCount.value);
+    await fillVehicleSelects(); vehicleSelect.value=number; renderSummary(); loadInputRecord();
   });
   vehicleSelect.addEventListener("focus", fillVehicleSelects);
   vehicleSelect.addEventListener("change", () => { renderSummary(); loadInputRecord(); });
