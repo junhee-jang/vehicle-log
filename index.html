@@ -2896,6 +2896,11 @@
         } catch (error) {
           console.error("날씨 달력 갱신 실패(운행기록 입력은 계속 사용 가능)", error);
         }
+        // 새로고침 복원 시 PIN 해제 직후에는 팀 정보가 아직 없을 수 있으므로,
+        // 차량 데이터 초기화가 끝난 뒤 차량제원 기록을 다시 조회합니다.
+        if (getResumeAppScreen() === "vehicle-weight" && typeof window.vehicleWeightOpen === "function") {
+          await window.vehicleWeightOpen();
+        }
       } catch (error) {
         console.error("차량 데이터 초기화 실패", { stage: initStage, error });
         error.vehicleLogStage = initStage;
