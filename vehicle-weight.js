@@ -31,6 +31,17 @@
   const numberOrNull = value => value === "" || value == null ? null : (Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null);
   const fmt = value => value == null ? "—" : Math.round(Number(value)).toLocaleString("ko-KR");
   const customPlateStorageKey = "vehicleWeightCustomPlates";
+  const plateAliasStorageKey = "vehicleWeightPlateAliases";
+  const getPlateAliases = () => {
+    try { return JSON.parse(localStorage.getItem(plateAliasStorageKey) || "{}"); }
+    catch (_) { return {}; }
+  };
+  const resolvePlate = number => getPlateAliases()[number] || number;
+  const savePlateAlias = (oldNumber, newNumber) => {
+    const aliases = getPlateAliases();
+    aliases[oldNumber] = newNumber;
+    localStorage.setItem(plateAliasStorageKey, JSON.stringify(aliases));
+  };
   const getCustomPlates = () => {
     try { return JSON.parse(localStorage.getItem(customPlateStorageKey) || "[]").filter(Boolean); }
     catch (_) { return []; }
@@ -207,7 +218,7 @@
 
   async function vehicleNumbers() {
     const values = [
-      defaultPlateByAxle[3], defaultPlateByAxle[5], ...getCustomPlates(),
+      resolvePlate(defaultPlateByAxle[3]), resolvePlate(defaultPlateByAxle[5]), ...getCustomPlates().map(resolvePlate),
       ...(ctx.vehicles || []).map(item => item.vehicle_number),
       ctx.selectedVehicle, vehicleSelect.value
     ].filter(Boolean);
@@ -224,7 +235,7 @@
     const select = $("weightQueryVehicle");
     const previous = select.value;
     select.replaceChildren();
-    [...new Set([defaultPlateByAxle[3], defaultPlateByAxle[5], ...getCustomPlates(), ...numbers])]
+    [...new Set([resolvePlate(defaultPlateByAxle[3]), resolvePlate(defaultPlateByAxle[5]), ...getCustomPlates().map(resolvePlate), ...numbers.map(resolvePlate)])]
       .filter(Boolean).forEach(number => {
         const option = document.createElement("option");
         option.value = number;
@@ -505,23 +516,31 @@
     refreshRecords();
   }));
   $("weightQueryVehicle").addEventListener("change", refreshRecords);
-  $("weightQueryEditVehicle").addEventListener("click", () => {
+  $("weightQueryEditVehicle").addEventListener("click", async () => {
     const select = $("weightQueryVehicle");
     const oldNumber = select.value;
     if (!oldNumber) return;
-    const nextNumber = window.prompt("변경할 차량번호를 입력하세요. 기존 번호를 새 번호로 목록에서 덮어씁니다.", oldNumber);
+    const nextNumber = window.prompt("변경할 차량번호를 입력하세요.", oldNumber);
     if (nextNumber == null) return;
     const cleaned = nextNumber.trim();
     if (!cleaned) { alert("차량번호를 입력해 주세요."); return; }
-    const custom = getCustomPlates().filter(number => number !== oldNumber);
-    custom.push(cleaned);
-    saveCustomPlates(custom);
-    const option = [...select.options].find(item => item.value === oldNumber);
-    if (option) option.remove();
-    const replacement = document.createElement("option");
-    replacement.value = cleaned; replacement.textContent = cleaned;
-    select.appendChild(replacement); select.value = cleaned;
-    refreshRecords();
+    if (cleaned === oldNumber) return;
+    if (!window.confirm(oldNumber + " 차량번호를 " + cleaned + "로 변경할까요?\n저장된 해당 차량 기록의 번호도 모두 변경됩니다.")) return;
+    try {
+      const { error } = await ctx.client.from("vehicle_weight_checks").update({ vehicle_number: cleaned })
+        .eq("team_id", ctx.teamId).eq("vehicle_number", oldNumber);
+      if (error) throw error;
+      savePlateAlias(oldNumber, cleaned);
+      const custom = getCustomPlates().filter(number => number !== oldNumber);
+      if (!custom.includes(cleaned)) custom.push(cleaned);
+      saveCustomPlates(custom);
+      await fillVehicleSelects();
+      select.value = cleaned;
+      await refreshRecords();
+    } catch (error) {
+      console.error("차량번호 변경 실패", error);
+      alert("차량번호를 변경하지 못했습니다. 같은 날짜에 변경할 번호의 기록이 이미 있는지 확인해 주세요.");
+    }
   });
   $("weightQueryAddVehicle").addEventListener("click", () => {
     const raw = window.prompt("추가할 차량번호를 입력하세요.");
