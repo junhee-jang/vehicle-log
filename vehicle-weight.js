@@ -24,9 +24,6 @@
   let activeTire = null;
   let records = [];
   let inputLoadSequence = 0;
-  const draftKey=()=> "vehicleWeightDraft:"+[vehicleSelect.value||defaultPlateByAxle[Number(axleCount.value)||3],checkDate.value||"",axleCount.value||"3"].join(":");
-  const saveDraft=()=>{try{localStorage.setItem(draftKey(),JSON.stringify(wheels));}catch(_){}};
-  const readDraft=()=>{try{return JSON.parse(localStorage.getItem(draftKey())||"{}");}catch(_){return {};}};
 
   const today = () => ctx.today ? ctx.today(new Date()) : new Date().toISOString().slice(0, 10);
   const defaultPlateByAxle = { 3: "006너9866", 5: "91나0921" };
@@ -208,7 +205,6 @@
     wheels[key] ||= {};
     if (raw === "") delete wheels[key][activeTire.side];
     else wheels[key][activeTire.side] = Number(raw);
-    saveDraft();
     renderInput();
     return true;
   }
@@ -356,11 +352,11 @@
         wheels = data.wheel_weights && typeof data.wheel_weights === "object" ? data.wheel_weights : {};
         saveStatus.textContent = "기존 기록을 불러왔습니다. 수정 후 저장할 수 있습니다.";
       } else {
-        wheels = readDraft();
+        // 서버에 저장된 기록이 없으면 이전 미저장 입력값을 복원하지 않습니다.
+        wheels = {};
         saveStatus.textContent = "새 점검 기록을 입력해 주세요.";
       }
       $("weightRentalType").value = rentalProfile?.rental_type || data?.rental_type || "임차";
-      saveDraft();
       renderInput();
     } catch (error) {
       if (requestId !== inputLoadSequence) return;
@@ -438,7 +434,6 @@
           .eq("team_id", ctx.teamId).eq("vehicle_number", plate).eq("check_date", date);
         if (error) throw error;
       }
-      try { localStorage.removeItem(draftKey()); } catch (_) {}
       wheels = {};
       if (Number(axleCount.value) === 5) pressureInput.value = "70";
       renderInput();
@@ -781,7 +776,7 @@
     // 오늘 날짜에 기존 기록이 있으면 loadInputRecord()가 그대로 불러옵니다.
     checkDate.value = today();
     if (!ctx.teamId || !ctx.client) {
-      wheels = readDraft();
+      wheels = {};
       renderInput();
       $("weightSaveStatus").textContent = "차량 데이터 로딩 중입니다. 잠시 후 다시 열어 주세요.";
       return;
@@ -790,9 +785,8 @@
     if (!vehicleSelect.value) setDefaultPlate();
     initYearOptions();
 
-    // 서버 조회 전 마지막으로 확인한 입력값을 즉시 복원해 타이어 버튼이
-    // 회색으로 잠깐 표시되는 현상을 막고, 조회 완료 후 서버 값을 최종 반영합니다.
-    wheels = readDraft();
+    // 저장된 서버 기록만 표시하며, 저장하지 않은 임시 입력값은 복원하지 않습니다.
+    wheels = {};
     renderInput();
     await loadInputRecord();
     await refreshRecords();
