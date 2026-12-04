@@ -230,12 +230,25 @@
       closeTireInput();
       return;
     }
-    tireDialog.close();
-    activeTire = null;
-    requestAnimationFrame(() => openTireDialog(next.axle, next.side));
+    // 다이얼로그를 닫지 않고 같은 입력창에서 다음 타이어로 전환해야
+    // Android 키패드가 내려가지 않고 계속 입력할 수 있습니다.
+    activeTire = next;
+    $("weightTireDialogTitle").textContent = next.axle + "축 " +
+      (next.side === "left" ? "Left (좌측)" : "Right (우측)") + " 타이어 중량";
+    tireValue.value = wheels[String(next.axle)]?.[next.side] ?? "";
+    requestAnimationFrame(() => {
+      tireValue.focus({ preventScroll: true });
+      tireValue.select();
+    });
   }
   tireForm.addEventListener("submit", event => {
     event.preventDefault();
+    // 키패드의 IME '다음'은 submitter 없이 submit 이벤트만 발생시키는
+    // Android 키보드가 있으므로, 실제 적용 버튼이 아닌 경우 다음 타이어로 이동합니다.
+    if (!event.submitter) {
+      moveToNextTire();
+      return;
+    }
     if (!saveActiveTireValue()) return;
     closeTireInput();
   });
@@ -571,12 +584,77 @@
     return canvas;
   }
 
-  async function exportImage(source, heading, downloadOnly = false) {
+  // 조회 탭 전용 이미지: 화면 하단 조회 목록과 같은 10개 열을 표로 출력합니다.
+  function buildQueryImage(source, heading) {
+    const width = 1480, margin = 28, titleH = 82, headerH = 72, rowH = 66;
+    const headers = ["점검일", "차량번호", "축수", "축압", "1축", "2축", "3축", "4축", "5축", "총 중량"];
+    const colWidths = [170, 190, 110, 100, 130, 130, 130, 130, 130, 160];
+    const height = margin + titleH + headerH + Math.max(source.length, 1) * rowH + margin;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const c = canvas.getContext("2d");
+    c.fillStyle = "#f2f5f7";
+    c.fillRect(0, 0, width, height);
+    c.fillStyle = "#17212d";
+    c.font = "bold 40px sans-serif";
+    c.textAlign = "left";
+    c.fillText(heading, margin, margin + 43);
+    let y = margin + titleH;
+    let x = margin;
+    headers.forEach((label, i) => {
+      c.fillStyle = "#dce3e9";
+      c.fillRect(x, y, colWidths[i], headerH);
+      c.strokeStyle = "#aeb9c7";
+      c.lineWidth = 2;
+      c.strokeRect(x, y, colWidths[i], headerH);
+      c.fillStyle = "#263342";
+      c.font = "bold 23px sans-serif";
+      c.textAlign = "center";
+      c.fillText(label, x + colWidths[i] / 2, y + headerH / 2 + 8);
+      x += colWidths[i];
+    });
+    y += headerH;
+    const rows = source.length ? source : [null];
+    rows.forEach(record => {
+      const sums = record ? recordTotals(record) : { axles: [], total: 0 };
+      const dateText = record?.check_date
+        ? record.check_date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, "$1.$2.$3")
+        : "—";
+      const values = record ? [
+        dateText,
+        record.vehicle_number || "—",
+        (record.axle_count || "—") + (record.axle_count ? "축" : ""),
+        record.axle_count === 5 ? fmt(record.axle_pressure ?? 70) : "—",
+        ...Array.from({ length: 5 }, (_, i) =>
+          i < sums.axles.length ? fmt(sums.axles[i].total) : "—"),
+        fmt(sums.total) + " kg"
+      ] : ["조회 결과 없음", "", "", "", "", "", "", "", "", ""];
+      x = margin;
+      values.forEach((value, i) => {
+        c.fillStyle = i === 0 ? "#e5ebf0" : "#ffffff";
+        c.fillRect(x, y, colWidths[i], rowH);
+        c.strokeStyle = "#cbd3db";
+        c.lineWidth = 2;
+        c.strokeRect(x, y, colWidths[i], rowH);
+        c.fillStyle = "#263342";
+        c.font = i === 9 ? "bold 22px sans-serif" : "22px sans-serif";
+        c.textAlign = "center";
+        c.fillText(String(value), x + colWidths[i] / 2, y + rowH / 2 + 7,
+          colWidths[i] - 12);
+        x += colWidths[i];
+      });
+      y += rowH;
+    });
+    return canvas;
+  }
+
+  async function exportImage(source, heading, downloadOnly = false, imageBuilder = buildImage) {
     if (!source.length) {
       showMessage("이미지로 만들 기록이 없습니다.");
       return;
     }
-    const canvas = buildImage(source, heading);
+    const canvas = imageBuilder(source, heading);
     const blob = await new Promise(resolve => {
       if (typeof canvas.toBlob === "function") canvas.toBlob(resolve, "image/png");
       else resolve(null);
@@ -642,8 +720,8 @@
     } catch (error) { console.error(error); showMessage("이미지를 공유하지 못했습니다."); }
   });
   $("weightQueryDownloadButton").addEventListener("click", async () => {
-    try { await exportImage(records, "차량 중량 기록", true); }
-    catch (error) { console.error(error); showMessage("이미지를 공유하지 못했습니다."); }
+    try { await exportImage(records, "차량 중량 조회 내역", true, buildQueryImage); }
+    catch (error) { console.error(error); showMessage("조회 이미지를 공유하지 못했습니다."); }
   });
 
   $("weightSaveButton").addEventListener("click", saveRecord);
