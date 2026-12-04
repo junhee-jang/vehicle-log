@@ -195,22 +195,56 @@
     requestAnimationFrame(() => { tireValue.focus(); tireValue.select(); });
   }
 
-  tireForm.addEventListener("submit", event => {
-    event.preventDefault();
-    if (!activeTire) return;
+  // 키패드의 '이동'은 축 순서(1축 Left → Right → 2축 Left …)로 진행합니다.
+  tireValue.setAttribute("enterkeyhint", "next");
+  function saveActiveTireValue() {
+    if (!activeTire) return false;
     const raw = tireValue.value.trim();
     if (raw !== "" && numberOrNull(raw) == null) {
       showMessage("0 이상의 중량을 입력해 주세요.");
-      return;
+      return false;
     }
     const key = String(activeTire.axle);
     wheels[key] ||= {};
     if (raw === "") delete wheels[key][activeTire.side];
     else wheels[key][activeTire.side] = Number(raw);
     saveDraft();
+    renderInput();
+    return true;
+  }
+  function closeTireInput() {
     tireDialog.close();
     activeTire = null;
     renderInput();
+  }
+  function moveToNextTire() {
+    if (!activeTire || !saveActiveTireValue()) return;
+    const count = Number(axleCount.value || 3);
+    const sequence = [];
+    for (let axle = 1; axle <= count; axle++) {
+      sequence.push({ axle, side: "left" }, { axle, side: "right" });
+    }
+    const currentIndex = sequence.findIndex(item => item.axle === activeTire.axle && item.side === activeTire.side);
+    const next = sequence[currentIndex + 1];
+    if (!next) {
+      closeTireInput();
+      return;
+    }
+    tireDialog.close();
+    activeTire = null;
+    requestAnimationFrame(() => openTireDialog(next.axle, next.side));
+  }
+  tireForm.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!saveActiveTireValue()) return;
+    closeTireInput();
+  });
+  tireValue.addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.keyCode === 13) {
+      event.preventDefault();
+      event.stopPropagation();
+      moveToNextTire();
+    }
   });
   tireValue.addEventListener("input", () => {
     if (!activeTire) return;
@@ -665,12 +699,9 @@
   window.vehicleWeightOpen = async () => {
     // 화면 골격은 인증/팀 데이터 로딩 여부와 무관하게 먼저 그립니다.
     // 기존에는 아래 가드가 먼저 실행되어 새로고침 직후 날짜와 타이어 버튼이 빈 채로 남을 수 있었습니다.
-    const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value || "") && !Number.isNaN(Date.parse(value + "T00:00:00"));
-    if (!validDate(checkDate.value)) {
-      let savedDate = "";
-      try { savedDate = localStorage.getItem("vehicleWeightLastCheckDate") || ""; } catch (_) {}
-      checkDate.value = validDate(savedDate) ? savedDate : today();
-    }
+    // 차량제원등록 화면을 열 때마다 오늘 날짜를 기본으로 지정합니다.
+    // 오늘 날짜에 기존 기록이 있으면 loadInputRecord()가 그대로 불러옵니다.
+    checkDate.value = today();
     if (!ctx.teamId || !ctx.client) {
       wheels = readDraft();
       renderInput();
