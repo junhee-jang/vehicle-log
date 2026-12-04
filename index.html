@@ -3830,7 +3830,7 @@
       }
       pinLastActivityAt = now;
       armPinIdleTimer();
-      if (now - (pinLastActivitySentAt || 0) >= 5000) syncPinActivity();
+      if (now - (pinLastActivitySentAt || 0) >= 30000) syncPinActivity();
     }
 
     document.addEventListener("pointerdown", recordPinActivity, { capture: true, passive: true });
@@ -4772,7 +4772,8 @@
     }
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") {
-        // 앱을 떠날 때마다 시각을 새로 기록해 다음 복귀까지의 시간을 정확히 계산한다.
+        // 백그라운드 진입 직전 마지막 이용 시각을 서버에 반영합니다.
+        if (pinVerifiedUserId && pinLastActivityAt > pinLastActivitySentAt) syncPinActivity();
         sessionStorage.setItem(APP_HIDDEN_AT_KEY, String(Date.now()));
         return;
       }
