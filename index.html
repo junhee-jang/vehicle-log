@@ -2628,6 +2628,7 @@
     async function setSignedIn(session) {
       const ticket = ++gateCheck;
       const signedIn = Boolean(session?.user);
+      stopPinIdleTracking();
       pinVerifiedUserId = null;
       if (signedInUserName) {
         const displayName = String(session?.user?.user_metadata?.display_name || "").trim();
@@ -3743,8 +3744,8 @@
     function setPinActivityBaseline(timestamp) {
       const parsed = Date.parse(timestamp || "");
       if (!Number.isFinite(parsed)) return false;
-      pinLastActivityAt = Math.max(pinLastActivityAt || 0, parsed);
-      pinLastActivitySentAt = Math.max(pinLastActivitySentAt || 0, parsed);
+      pinLastActivityAt = parsed;
+      pinLastActivitySentAt = parsed;
       armPinIdleTimer();
       return true;
     }
@@ -3806,7 +3807,7 @@
           showPinStatusUnavailable();
           return;
         }
-        pinLastActivityAt = Math.max(pinLastActivityAt || 0, parsed);
+        pinLastActivityAt = parsed;
         pinLastActivitySentAt = parsed;
         armPinIdleTimer();
       } catch (error) {
@@ -3999,7 +4000,7 @@
 
       let pinResumeCheckRunning = false;
       const validatePinOnResume = async () => {
-        if (resumeCheckRunning || pinResumeCheckRunning || document.visibilityState === "hidden" || !pinVerifiedUserId) return;
+        if (pinResumeCheckRunning || document.visibilityState === "hidden" || !pinVerifiedUserId) return;
         const expectedUserId = pinVerifiedUserId;
         pinResumeCheckRunning = true;
         try {
