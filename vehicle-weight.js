@@ -588,7 +588,7 @@
   function buildQueryImage(source, heading) {
     const width = 1480, margin = 28, titleH = 82, headerH = 72, rowH = 66;
     const headers = ["점검일", "차량번호", "축수", "축압", "1축", "2축", "3축", "4축", "5축", "총 중량"];
-    const colWidths = [170, 190, 110, 100, 130, 130, 130, 130, 130, 160];
+    const colWidths = [170, 190, 110, 100, 136, 136, 136, 136, 136, 174];
     const height = margin + titleH + headerH + Math.max(source.length, 1) * rowH + margin;
     const canvas = document.createElement("canvas");
     canvas.width = width;
@@ -619,7 +619,7 @@
     rows.forEach(record => {
       const sums = record ? recordTotals(record) : { axles: [], total: 0 };
       const dateText = record?.check_date
-        ? record.check_date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, "$1.$2.$3")
+        ? record.check_date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$1.$2.$3")
         : "—";
       const values = record ? [
         dateText,
