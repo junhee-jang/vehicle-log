@@ -3830,7 +3830,7 @@
       }
       pinLastActivityAt = now;
       armPinIdleTimer();
-      if (now - (pinActivityLastSentAt || 0) >= 5000) syncPinActivity();
+      if (now - (pinLastActivitySentAt || 0) >= 5000) syncPinActivity();
     }
 
     document.addEventListener("pointerdown", recordPinActivity, { capture: true, passive: true });
