@@ -137,8 +137,10 @@
         button.dataset.side = side;
         const value = numberOrNull(wheels[String(axle)]?.[side]);
         if (value != null) button.classList.add("has-value");
-        button.innerHTML = (side === "left" ? "좌측 타이어" : "우측 타이어") +
+        button.innerHTML = axle + "축 " + (side === "left" ? "Left" : "Right") +
           "<small>" + (value == null ? "누르고 입력" : fmt(value) + " kg") + "</small>";
+        button.setAttribute("aria-label", axle + "축 " +
+          (side === "left" ? "좌측 타이어 Left" : "우측 타이어 Right") + " 중량 입력");
         button.addEventListener("click", () => openTireDialog(axle, side));
         row.appendChild(button);
       });
@@ -187,7 +189,7 @@
 
   function openTireDialog(axle, side) {
     activeTire = { axle, side };
-    $("weightTireDialogTitle").textContent = axle + "축 " + (side === "left" ? "좌측" : "우측") + " 타이어 중량";
+    $("weightTireDialogTitle").textContent = axle + "축 " + (side === "left" ? "Left (좌측)" : "Right (우측)") + " 타이어 중량";
     tireValue.value = wheels[String(axle)]?.[side] ?? "";
     tireDialog.showModal();
     requestAnimationFrame(() => { tireValue.focus(); tireValue.select(); });
@@ -291,16 +293,26 @@
         .eq("check_date", requestedDate).maybeSingle();
       if (error) throw error;
       if (requestId !== inputLoadSequence || requestedPlate !== vehicleSelect.value || requestedDate !== checkDate.value) return;
+      // 임차구분은 날짜별 점검값이 아니라 차량번호에 연결된 최신 저장값을 우선 적용합니다.
+      // 어느 날짜의 기록에서든 임차구분을 수정하고 저장하면 해당 차량의 기본값으로 갱신됩니다.
+      const { data: rentalProfile, error: rentalError } = await ctx.client.from("vehicle_weight_checks")
+        .select("rental_type,updated_at,check_date")
+        .eq("team_id", ctx.teamId).eq("vehicle_number", requestedPlate)
+        .order("updated_at", { ascending: false, nullsFirst: false })
+        .order("check_date", { ascending: false })
+        .limit(1).maybeSingle();
+      if (rentalError) throw rentalError;
+      if (requestId !== inputLoadSequence || requestedPlate !== vehicleSelect.value || requestedDate !== checkDate.value) return;
       if (data) {
         axleCount.value = String(data.axle_count);
         pressureInput.value = String(data.axle_pressure ?? 70);
-        $("weightRentalType").value = data.rental_type || "임차";
         wheels = data.wheel_weights && typeof data.wheel_weights === "object" ? data.wheel_weights : {};
         saveStatus.textContent = "기존 기록을 불러왔습니다. 수정 후 저장할 수 있습니다.";
       } else {
         wheels = readDraft();
         saveStatus.textContent = "새 점검 기록을 입력해 주세요.";
       }
+      $("weightRentalType").value = rentalProfile?.rental_type || data?.rental_type || "임차";
       saveDraft();
       renderInput();
     } catch (error) {
@@ -513,12 +525,13 @@
         });
         y += rowH;
       }
-      c.fillStyle = "#e1ece7"; c.fillRect(margin, y, width - margin * 2, 56);
-      c.strokeStyle = "#b8c9c0"; c.lineWidth = 2; c.strokeRect(margin, y, width - margin * 2, 56);
+      // 총 중량 행은 위쪽 표와 동일하게 캔버스 전체 폭을 사용해 좌우 끝을 맞춥니다.
+      c.fillStyle = "#e1ece7"; c.fillRect(0, y, width, 56);
+      c.strokeStyle = "#b8c9c0"; c.lineWidth = 2; c.strokeRect(0, y, width, 56);
       let totalText = "총 중량  " + fmt(sums.total) + " kg";
       if (count === 5) totalText += "     축 압값  " + fmt(record.axle_pressure ?? 70);
       c.fillStyle = "#17212d"; c.font = "bold 36px sans-serif"; c.textAlign = "right";
-      c.fillText(totalText, width - margin - 12, y + 40, width - margin * 2 - 24);
+      c.fillText(totalText, width - 12, y + 40, width - 24);
       y += 56 + sectionGap;
     });
     return canvas;
