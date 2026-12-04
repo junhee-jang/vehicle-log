@@ -2438,6 +2438,13 @@
     let setupFirstPin = "";
     let gateCheck = 0;
     let pinVerifiedUserId = null;
+    const PIN_IDLE_TIMEOUT_MS = 60 * 60 * 1000;
+    let pinLastActivityAt = 0;
+    let pinLastActivitySentAt = 0;
+    let pinActivityTimer = null;
+    let pinActivityRequestRunning = false;
+    let pinActivityPending = false;
+    let pinActivityGeneration = 0;
 
     // PIN 화면이 표시된 직후와 앱이 다시 활성화될 때 입력창 포커스를 재시도한다.
     // Android는 화면 복원 직후 첫 focus()를 무시하는 경우가 있어 짧은 간격으로 재시도한다.
@@ -2507,6 +2514,7 @@
       /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) ? "mobile" : "pc";
 
     function showPinGate(mode) {
+      stopPinIdleTracking();
       pinMode = mode;
       pinForm.hidden = false;
       pinReregister.hidden = mode === "setup";
@@ -2575,6 +2583,7 @@
         pinNotice.textContent = "PIN 인증을 완료해야 이용할 수 있습니다.";
         return false;
       }
+      armPinIdleTimer();
       document.body.classList.remove("login-required", "pin-required");
       pinPanel.classList.remove("pin-input-focused");
       screen.hidden = true;
@@ -2627,6 +2636,7 @@
         if (homeUserName) homeUserName.textContent = displayName ? displayName + "님" : "사용자명 미등록";
       }
       if (!signedIn) {
+        stopPinIdleTracking();
         if (signedInUserName) signedInUserName.hidden = true;
         document.body.classList.remove("pin-required");
         pinPanel.classList.remove("pin-input-focused");
@@ -2659,6 +2669,11 @@
         if (!result.is_setup) showPinGate("setup");
         else if (result.verified) {
           pinVerifiedUserId = session.user.id;
+          if (!setPinActivityBaseline(result.last_activity_at)) {
+            pinVerifiedUserId = null;
+            showPinGate("verify");
+            return;
+          }
           unlockApp(session.user.id);
         }
         else showPinGate("verify");
@@ -3708,6 +3723,120 @@
       return result;
     }
 
+    function stopPinIdleTracking() {
+      pinActivityGeneration += 1;
+      if (pinActivityTimer) clearTimeout(pinActivityTimer);
+      pinActivityTimer = null;
+      pinLastActivityAt = 0;
+      pinLastActivitySentAt = 0;
+      pinActivityPending = false;
+    }
+
+    function armPinIdleTimer() {
+      if (pinActivityTimer) clearTimeout(pinActivityTimer);
+      pinActivityTimer = null;
+      if (!pinVerifiedUserId || !pinLastActivityAt) return;
+      const remaining = PIN_IDLE_TIMEOUT_MS - (Date.now() - pinLastActivityAt);
+      pinActivityTimer = setTimeout(checkPinStatusForIdle, Math.max(0, remaining));
+    }
+
+    function setPinActivityBaseline(timestamp) {
+      const parsed = Date.parse(timestamp || "");
+      if (!Number.isFinite(parsed)) return false;
+      pinLastActivityAt = Math.max(pinLastActivityAt || 0, parsed);
+      pinLastActivitySentAt = Math.max(pinLastActivitySentAt || 0, parsed);
+      armPinIdleTimer();
+      return true;
+    }
+
+    function showPinStatusUnavailable() {
+      pinVerifiedUserId = null;
+      stopPinIdleTracking();
+      showPinGate("verify");
+      pinForm.hidden = true;
+      pinTitle.textContent = "인증 확인 실패";
+      pinDescription.textContent = "PIN 인증 상태를 확인하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.";
+    }
+
+    function requirePinAgain(message, lockOnServer = false) {
+      const hadVerifiedSession = Boolean(pinVerifiedUserId);
+      pinVerifiedUserId = null;
+      stopPinIdleTracking();
+      showPinGate("verify");
+      pinNotice.textContent = message;
+      if (lockOnServer && hadVerifiedSession) {
+        callPinApi("lock").catch(error => console.warn("PIN 자동 잠금 서버 반영 실패", error));
+      }
+    }
+
+    async function checkPinStatusForIdle() {
+      if (!pinVerifiedUserId) return;
+      const expectedUserId = pinVerifiedUserId;
+      try {
+        const result = await callPinApi("status");
+        if (pinVerifiedUserId !== expectedUserId) return;
+        if (!result.is_setup || !result.verified) {
+          requirePinAgain("1시간 동안 이용이 없어 잠금되었습니다.");
+          return;
+        }
+        if (!setPinActivityBaseline(result.last_activity_at)) showPinStatusUnavailable();
+      } catch (error) {
+        if (pinVerifiedUserId === expectedUserId) showPinStatusUnavailable();
+      }
+    }
+
+    async function syncPinActivity() {
+      if (!pinVerifiedUserId) return;
+      if (pinActivityRequestRunning) {
+        pinActivityPending = true;
+        return;
+      }
+      const generation = pinActivityGeneration;
+      pinActivityRequestRunning = true;
+      pinActivityPending = false;
+      try {
+        const result = await callPinApi("activity");
+        if (generation !== pinActivityGeneration || !pinVerifiedUserId) return;
+        if (!result.verified || result.expired) {
+          requirePinAgain("1시간 동안 이용이 없어 잠금되었습니다.", true);
+          return;
+        }
+        const parsed = Date.parse(result.last_activity_at || "");
+        if (!Number.isFinite(parsed)) {
+          showPinStatusUnavailable();
+          return;
+        }
+        pinLastActivityAt = Math.max(pinLastActivityAt || 0, parsed);
+        pinLastActivitySentAt = parsed;
+        armPinIdleTimer();
+      } catch (error) {
+        if (generation === pinActivityGeneration) console.warn("PIN 이용 시간 갱신 실패", error);
+      } finally {
+        pinActivityRequestRunning = false;
+        if (generation === pinActivityGeneration && pinActivityPending && pinVerifiedUserId) {
+          pinActivityPending = false;
+          syncPinActivity();
+        }
+      }
+    }
+
+    function recordPinActivity() {
+      if (!pinVerifiedUserId || document.visibilityState === "hidden" || document.body.classList.contains("pin-required")) return;
+      const now = Date.now();
+      if (!pinLastActivityAt || now - pinLastActivityAt >= PIN_IDLE_TIMEOUT_MS) {
+        requirePinAgain("1시간 동안 이용이 없어 잠금되었습니다.", true);
+        return;
+      }
+      pinLastActivityAt = now;
+      armPinIdleTimer();
+      if (now - (pinActivityLastSentAt || 0) >= 5000) syncPinActivity();
+    }
+
+    document.addEventListener("pointerdown", recordPinActivity, { capture: true, passive: true });
+    document.addEventListener("keydown", recordPinActivity, true);
+    document.addEventListener("input", recordPinActivity, true);
+    document.addEventListener("change", recordPinActivity, true);
+
     pinForm.addEventListener("submit", async event => {
       event.preventDefault();
       const pin = pinInput.value;
@@ -3730,15 +3859,17 @@
             pinInput.focus();
             return;
           }
-          await callPinApi("setup", { pin, confirm_pin: pin });
+          const setupResult = await callPinApi("setup", { pin, confirm_pin: pin });
           const setupSession = await requireActiveEmailSession();
           pinVerifiedUserId = setupSession.user.id;
+          if (!setPinActivityBaseline(setupResult.last_activity_at)) throw new Error("pin_activity_missing");
           unlockApp(setupSession.user.id);
           return;
         } else {
-          await callPinApi("verify", { pin });
+          const verifyResult = await callPinApi("verify", { pin });
           const verifiedSession = await requireActiveEmailSession();
           pinVerifiedUserId = verifiedSession.user.id;
+          if (!setPinActivityBaseline(verifyResult.last_activity_at)) throw new Error("pin_activity_missing");
         }
         const activeSession = await requireActiveEmailSession();
         unlockApp(activeSession.user.id);
@@ -3865,6 +3996,31 @@
       };
       document.addEventListener("visibilitychange", validateSessionOnResume);
       window.addEventListener("focus", validateSessionOnResume);
+
+      let pinResumeCheckRunning = false;
+      const validatePinOnResume = async () => {
+        if (resumeCheckRunning || pinResumeCheckRunning || document.visibilityState === "hidden" || !pinVerifiedUserId) return;
+        const expectedUserId = pinVerifiedUserId;
+        pinResumeCheckRunning = true;
+        try {
+          const result = await callPinApi("status");
+          if (pinVerifiedUserId !== expectedUserId) return;
+          if (!result.is_setup || !result.verified) {
+            requirePinAgain("1시간 동안 이용이 없어 잠금되었습니다.");
+            return;
+          }
+          if (!setPinActivityBaseline(result.last_activity_at)) showPinStatusUnavailable();
+        } catch (error) {
+          if (pinVerifiedUserId === expectedUserId) showPinStatusUnavailable();
+        } finally {
+          pinResumeCheckRunning = false;
+        }
+      };
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") validatePinOnResume();
+      });
+      window.addEventListener("focus", validatePinOnResume);
+      window.addEventListener("pageshow", validatePinOnResume);
     }
 
     loginModeToggle.addEventListener("click", () => {
@@ -4596,15 +4752,10 @@
         sessionStorage.removeItem(APP_HIDDEN_AT_KEY);
         return "home";
       }
-      const hiddenAt = Number(sessionStorage.getItem(APP_HIDDEN_AT_KEY));
       const savedScreen = sessionStorage.getItem(APP_RESUME_SCREEN_KEY);
       sessionStorage.removeItem(APP_HIDDEN_AT_KEY);
-      if (hiddenAt && Date.now() - hiddenAt >= 10 * 60 * 1000) {
-        sessionStorage.setItem(APP_RESUME_SCREEN_KEY, "home");
-        return "home";
-      }
-      // 일부 모바일 브라우저는 새로고침 때 pagehide/visibilitychange를 생략하므로
-      // 숨김 시각이 없어도 마지막 메뉴 화면을 그대로 복원합니다.
+      // PIN 잠금 여부와 무관하게 마지막 사용 화면은 보존합니다.
+      // 인증이 필요한 경우 PIN 성공 후 이 화면을 그대로 복원합니다.
       return ["vehicle-log", "documents", "vehicle-weight"].includes(savedScreen) ? savedScreen : "home";
     }
     function renderAppScreen(name) {
@@ -4624,17 +4775,9 @@
         sessionStorage.setItem(APP_HIDDEN_AT_KEY, String(Date.now()));
         return;
       }
-      const hiddenAt = Number(sessionStorage.getItem(APP_HIDDEN_AT_KEY));
-      if (!hiddenAt) return;
-      // 10분 미만이면 기록을 유지한다. 페이지가 재로드되어 인증 절차를 거쳐도
-      // unlockApp()이 마지막 화면을 복원할 수 있도록 하기 위함이다.
-      if (Date.now() - hiddenAt >= 10 * 60 * 1000) {
-        sessionStorage.removeItem(APP_HIDDEN_AT_KEY);
-        renderAppScreen("home");
-        if (appHistoryInitialized) {
-          window.history.replaceState({ vehicleLogApp: true, screen: "home" }, "", window.location.href);
-        }
-      }
+      // 백그라운드 체류 시간은 화면 복원 기준으로 사용하지 않습니다.
+      // PIN 인증 상태만 별도로 확인하고 마지막 화면은 보존합니다.
+      sessionStorage.removeItem(APP_HIDDEN_AT_KEY);
     });
     window.addEventListener("pagehide", () => {
       // pagehide는 페이지가 실제로 내려가거나 BFCache로 이동할 때도 발생한다.
