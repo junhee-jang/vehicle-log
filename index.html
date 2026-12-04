@@ -3975,7 +3975,7 @@
     const documentsYear = document.getElementById("documentsYear");
     const documentsMonth = document.getElementById("documentsMonth");
     const documentsToday = new Date();
-    const documentsDefaultDate = new Date(documentsToday.getFullYear(), documentsToday.getMonth() - (documentsToday.getDate() < 2 ? 1 : 0), 1);
+    const documentsDefaultDate = new Date(documentsToday.getFullYear(), documentsToday.getMonth() - (documentsToday.getDate() <= 2 ? 1 : 0), 1);
     const documentsDefaultYear = documentsDefaultDate.getFullYear();
     for (let year = documentsToday.getFullYear() - 5; year <= documentsToday.getFullYear() + 1; year++) {
       const option = document.createElement("option");
