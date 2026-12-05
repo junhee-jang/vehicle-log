@@ -4634,6 +4634,7 @@
           cell.textContent = "조회된 내역이 없습니다";
           row.appendChild(cell);
           expenseRows.appendChild(row);
+          renderMobileExpenseTables();
           return;
         }
         for (let i = 0; i < rowCount; i++) {
