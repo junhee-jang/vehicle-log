@@ -2303,8 +2303,10 @@
       // 입력 변경이 없는 상태에서 발생한 백그라운드/pagehide 저장이
       // 기존 날짜의 유효한 임시자료를 빈 자료로 덮어쓰지 않도록 합니다.
       if (!draftData.log && !draftData.fuel) return false;
-      await window.vehicleDraftStore.save(key, draftData, activityAt);
+      // 비동기 IndexedDB 저장이 끝나기 전에 모바일 브라우저가 페이지를 정지시켜도
+      // 재실행 시 복원할 날짜를 동기적으로 남겨 둡니다.
       rememberVehicleDraftDate(draftDate);
+      await window.vehicleDraftStore.save(key, draftData, activityAt);
       return true;
     } catch (error) {
       console.warn("운행일지 임시 저장 실패", error);
@@ -2414,6 +2416,7 @@
         updateFuelFields(false);
       }
       vehicleDraftRestored = true;
+      rememberVehicleDraftDate(draft.date || loadedLogDate);
       vehicleDraftLastActivityAt = Number(record.lastActivityAt) || Date.now();
       vehicleDraftRestored = draft.date === loadedLogDate;
       armVehicleDraftExpiry(record.expiresAt, draft.date || loadedLogDate);
