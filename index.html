@@ -2483,7 +2483,7 @@
     await vehicleDataState.loadDate(requestedDate);
 
     // 새 날짜 조회가 실패했다면 기존 화면이 유지되므로 변경 상태도 복구합니다.
-    if (loadedLogDate !== requestedDate) {
+    if ($("date").value !== requestedDate || loadedLogDate !== requestedDate) {
       hasUnsavedCurrentLogChanges = hadUnsavedLog;
       routeDirty = hadDirtyRoute;
       $("date").value = previousDate;
