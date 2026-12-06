@@ -3788,6 +3788,7 @@
         refreshExportTables();
         hasUnsavedCurrentLogChanges = false;
         routeDirty = false;
+        await clearVehicleDraftSection("log");
         setLogSaveStatus("empty");
       } catch (error) {
         console.error("해당 날짜 초기화 실패", resetStage, error);
