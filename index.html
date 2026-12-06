@@ -2238,7 +2238,12 @@
   let vehicleDraftExpiryPending = false;
   let vehicleFuelDraftDirty = false;
 
-  function vehicleDraftStorageKey() {
+  function vehicleDraftStorageKey(date = loadedLogDate) {
+    return activeTeamId && selectedVehicleId && date
+      ? "vehicle-log-session:" + activeTeamId + ":" + selectedVehicleId + ":" + date
+      : null;
+  }
+  function legacyVehicleDraftStorageKey() {
     return activeTeamId && selectedVehicleId
       ? "vehicle-log-session:" + activeTeamId + ":" + selectedVehicleId
       : null;
@@ -2271,11 +2276,12 @@
     };
   }
   async function saveVehicleDraftNow(dateOverride = null) {
-    const key = vehicleDraftStorageKey();
+    const draftDate = dateOverride || loadedLogDate || $("date").value;
+    const key = vehicleDraftStorageKey(draftDate);
     if (!key || !vehicleDataReady || vehicleDraftRestoreInProgress || !window.vehicleDraftStore) return false;
     try {
       const activityAt = vehicleDraftLastActivityAt || Date.now();
-      const draftData = captureVehicleDraft(dateOverride);
+      const draftData = captureVehicleDraft(draftDate);
       // 입력 변경이 없는 상태에서 발생한 백그라운드/pagehide 저장이
       // 기존 날짜의 유효한 임시자료를 빈 자료로 덮어쓰지 않도록 합니다.
       if (!draftData.log && !draftData.fuel) return false;
@@ -2310,8 +2316,8 @@
     }
     return saved;
   }
-  async function clearVehicleDraftSection(section) {
-    const key = vehicleDraftStorageKey();
+  async function clearVehicleDraftSection(section, date = loadedLogDate) {
+    const key = vehicleDraftStorageKey(date);
     if (!key || !window.vehicleDraftStore) return;
     try {
       const record = await window.vehicleDraftStore.get(key);
@@ -2378,10 +2384,20 @@
     }
   }
   async function restoreVehicleDraftIfAvailable() {
-    const key = vehicleDraftStorageKey();
+    const key = vehicleDraftStorageKey(loadedLogDate);
     if (!key || !window.vehicleDraftStore) return false;
     try {
-      const record = await window.vehicleDraftStore.get(key);
+      let record = await window.vehicleDraftStore.get(key);
+      // 이전 버전의 차량 단일 키 임시자료도 해당 날짜가 일치하면 새 날짜별 키로 이전합니다.
+      if (!record) {
+        const legacyKey = legacyVehicleDraftStorageKey();
+        const legacyRecord = legacyKey ? await window.vehicleDraftStore.get(legacyKey) : null;
+        if (legacyRecord?.data?.date === loadedLogDate) {
+          record = legacyRecord;
+          await window.vehicleDraftStore.save(key, record.data, record.lastActivityAt);
+          await window.vehicleDraftStore.remove(legacyKey);
+        }
+      }
       if (!record) return false;
       return await applyVehicleDraft(record);
     } catch (error) {
@@ -2390,7 +2406,7 @@
     }
   }
   async function restoreVehicleDraftForDate(date) {
-    const key = vehicleDraftStorageKey();
+    const key = vehicleDraftStorageKey(date);
     if (!date || !key || !window.vehicleDraftStore) return false;
     try {
       const record = await window.vehicleDraftStore.get(key);
@@ -2403,7 +2419,7 @@
     }
   }
   async function expireVehicleDraft() {
-    const key = vehicleDraftStorageKey();
+    const key = vehicleDraftStorageKey(loadedLogDate);
     if (!key || !window.vehicleDraftStore) return;
     const record = await window.vehicleDraftStore.get(key);
     if (record && Number(record.expiresAt) > Date.now()) {
@@ -2437,9 +2453,9 @@
     // 날짜 선택은 입력 내용 변경이 아니므로 임시저장 타이머를 예약하지 않습니다.
     if (target?.id === "date") return;
     if (!(target instanceof Element) || !$("vehicleLogPage")?.contains(target)) return;
-    if (["eventType", "eventUnitPrice", "eventAmount", "eventCost", "eventMemo", "eventShop", "eventShopCustom"].includes(target.id)) {
-      vehicleFuelDraftDirty = true;
-    }
+    const isFuelField = ["eventType", "eventUnitPrice", "eventAmount", "eventCost", "eventMemo", "eventShop", "eventShopCustom"].includes(target.id);
+    if (isFuelField) vehicleFuelDraftDirty = true;
+    else hasUnsavedCurrentLogChanges = true;
     scheduleVehicleDraftSave();
   }
   document.addEventListener("input", trackVehicleLogInput, true);
@@ -2451,7 +2467,7 @@
       clearTimeout(vehicleDraftSaveTimer);
       saveVehicleDraftNow();
     } else {
-      const key = vehicleDraftStorageKey();
+      const key = vehicleDraftStorageKey(loadedLogDate);
       if (key && window.vehicleDraftStore) {
         window.vehicleDraftStore.get(key).then(record => {
           if (record) armVehicleDraftExpiry(record.expiresAt);
