@@ -2282,6 +2282,7 @@
   function scheduleVehicleDraftSave() {
     if (!vehicleDataReady || !vehicleDraftStorageKey() || vehicleDraftRestoreInProgress) return;
     vehicleDraftLastActivityAt = Date.now();
+    vehicleDraftRestored = true;
     clearTimeout(vehicleDraftSaveTimer);
     vehicleDraftSaveTimer = setTimeout(saveVehicleDraftNow, 500);
     armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL);
@@ -2291,7 +2292,7 @@
     if (!key || !window.vehicleDraftStore) return;
     try {
       const record = await window.vehicleDraftStore.get(key);
-      if (!record) { vehicleDraftRestored = false; return; }
+      if (!record) { vehicleDraftRestored = false; clearTimeout(vehicleDraftExpiryTimer); return; }
       if (record.data && Object.prototype.hasOwnProperty.call(record.data, section)) {
         record.data[section] = null;
       }
@@ -2301,6 +2302,7 @@
         vehicleDraftRestored = false;
         clearTimeout(vehicleDraftExpiryTimer);
       } else {
+        vehicleDraftRestored = true;
         await window.vehicleDraftStore.save(key, record.data, record.lastActivityAt);
       }
     } catch (error) {
