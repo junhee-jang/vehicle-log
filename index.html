@@ -2266,12 +2266,14 @@
   }
   async function saveVehicleDraftNow(dateOverride = null) {
     const key = vehicleDraftStorageKey();
-    if (!key || !vehicleDataReady || vehicleDraftRestoreInProgress || !window.vehicleDraftStore) return;
+    if (!key || !vehicleDataReady || vehicleDraftRestoreInProgress || !window.vehicleDraftStore) return false;
     try {
       const activityAt = vehicleDraftLastActivityAt || Date.now();
       await window.vehicleDraftStore.save(key, captureVehicleDraft(dateOverride), activityAt);
+      return true;
     } catch (error) {
       console.warn("운행일지 임시 저장 실패", error);
+      return false;
     }
   }
   function armVehicleDraftExpiry(expiresAt) {
@@ -2288,12 +2290,15 @@
     armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL);
   }
   async function saveVehicleDraftImmediately(dateOverride = null) {
-    if (!vehicleDataReady || !vehicleDraftStorageKey() || vehicleDraftRestoreInProgress) return;
+    if (!vehicleDataReady || !vehicleDraftStorageKey() || vehicleDraftRestoreInProgress) return false;
     vehicleDraftLastActivityAt = Date.now();
-    vehicleDraftRestored = true;
     clearTimeout(vehicleDraftSaveTimer);
-    armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL);
-    await saveVehicleDraftNow(dateOverride);
+    const saved = await saveVehicleDraftNow(dateOverride);
+    if (saved) {
+      vehicleDraftRestored = true;
+      armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL);
+    }
+    return saved;
   }
   async function clearVehicleDraftSection(section) {
     const key = vehicleDraftStorageKey();
@@ -2459,7 +2464,13 @@
     // 화면 데이터가 교체되기 전에 기존 날짜를 지정해 임시저장합니다.
     const hadUnsavedLog = hasUnsavedCurrentLogChanges;
     const hadDirtyRoute = routeDirty;
-    await saveVehicleDraftImmediately(previousDate);
+    const draftSaved = await saveVehicleDraftImmediately(previousDate);
+    if (!draftSaved) {
+      $("date").value = previousDate;
+      rememberLogDatePreference(previousDate);
+      alert("기존 날짜의 임시저장에 실패해 날짜 변경을 중단했습니다. 입력 내용은 그대로 유지됩니다.");
+      return;
+    }
 
     // 임시저장이 끝났으므로 날짜 변경 확인창에서 임시자료를 버리도록
     // 유도하지 않게 하고, 서버 저장 상태와는 별개로 초안만 보존합니다.
