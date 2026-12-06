@@ -2464,12 +2464,15 @@
     // 화면 데이터가 교체되기 전에 기존 날짜를 지정해 임시저장합니다.
     const hadUnsavedLog = hasUnsavedCurrentLogChanges;
     const hadDirtyRoute = routeDirty;
-    const draftSaved = await saveVehicleDraftImmediately(previousDate);
-    if (!draftSaved) {
-      $("date").value = previousDate;
-      rememberLogDatePreference(previousDate);
-      alert("기존 날짜의 임시저장에 실패해 날짜 변경을 중단했습니다. 입력 내용은 그대로 유지됩니다.");
-      return;
+    const hasDraftChanges = hadUnsavedLog || hadDirtyRoute || vehicleFuelDraftDirty;
+    if (hasDraftChanges) {
+      const draftSaved = await saveVehicleDraftImmediately(previousDate);
+      if (!draftSaved) {
+        $("date").value = previousDate;
+        rememberLogDatePreference(previousDate);
+        alert("기존 날짜의 임시저장에 실패해 날짜 변경을 중단했습니다. 입력 내용은 그대로 유지됩니다.");
+        return;
+      }
     }
 
     // 임시저장이 끝났으므로 날짜 변경 확인창에서 임시자료를 버리도록
