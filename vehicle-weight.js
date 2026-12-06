@@ -59,6 +59,7 @@
   function scheduleWeightDraftSave() {
     if (!ctx.teamId || !ctx.userId || !window.vehicleDraftStore) return;
     weightDraftLastActivityAt = Date.now();
+    weightDraftRestored = true;
     clearTimeout(weightDraftSaveTimer);
     weightDraftSaveTimer = setTimeout(saveWeightDraftNow, 500);
     armWeightDraftExpiry(weightDraftLastActivityAt + WEIGHT_DRAFT_TTL);
@@ -126,6 +127,7 @@
       if (key && window.vehicleDraftStore) {
         window.vehicleDraftStore.get(key).then(record => {
           if (record) armWeightDraftExpiry(record.expiresAt);
+          else if (weightDraftRestored) expireWeightDraft();
         }).catch(() => {});
       }
     }
