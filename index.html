@@ -2391,7 +2391,7 @@
   }, true);
   document.addEventListener("change", event => {
     const target = event.target;
-    if (target instanceof Element && $("vehicleLogPage")?.contains(target)) scheduleVehicleDraftSave();
+    if (target instanceof Element && target.id !== "date" && $("vehicleLogPage")?.contains(target)) scheduleVehicleDraftSave();
   }, true);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
@@ -2402,6 +2402,7 @@
       if (key && window.vehicleDraftStore) {
         window.vehicleDraftStore.get(key).then(record => {
           if (record) armVehicleDraftExpiry(record.expiresAt);
+          else if (vehicleDraftRestored) expireVehicleDraft();
         }).catch(() => {});
       }
     }
