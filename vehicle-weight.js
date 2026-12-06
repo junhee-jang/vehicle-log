@@ -64,6 +64,14 @@
     weightDraftSaveTimer = setTimeout(saveWeightDraftNow, 500);
     armWeightDraftExpiry(weightDraftLastActivityAt + WEIGHT_DRAFT_TTL);
   }
+  async function saveWeightDraftImmediately() {
+    if (!ctx.teamId || !ctx.userId || !window.vehicleDraftStore) return;
+    weightDraftLastActivityAt = Date.now();
+    weightDraftRestored = true;
+    clearTimeout(weightDraftSaveTimer);
+    armWeightDraftExpiry(weightDraftLastActivityAt + WEIGHT_DRAFT_TTL);
+    await saveWeightDraftNow();
+  }
   async function restoreWeightDraft() {
     const key = weightDraftKey();
     if (!key || !window.vehicleDraftStore) return false;
@@ -852,7 +860,7 @@
 
   $("weightSaveButton").addEventListener("click", saveRecord);
   $("weightDeleteButton").addEventListener("click", deleteRecord);
-  checkDate.addEventListener("change", async () => { try { localStorage.setItem("vehicleWeightLastCheckDate",checkDate.value); } catch (_) {} await loadInputRecord(); scheduleWeightDraftSave(); });
+  checkDate.addEventListener("change", async () => { try { localStorage.setItem("vehicleWeightLastCheckDate",checkDate.value); } catch (_) {} await loadInputRecord(); await saveWeightDraftImmediately(); });
   checkDate.addEventListener("change", renderSummary);
   vehicleSelect.addEventListener("input", renderSummary);
   $("weightRentalType").addEventListener("change", () => { renderSummary(); scheduleWeightDraftSave(); });
