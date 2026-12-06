@@ -2564,19 +2564,10 @@
     try { localStorage.setItem(key, JSON.stringify({ date, activeDay: localDateString(new Date()) })); } catch (_) {}
   }
   function getInitialLogDate() {
-    // 같은 날짜에 앱이 재실행되면 마지막으로 선택한 운행일자를 유지하고,
-    // 날짜가 바뀐 새 날에는 오늘 날짜로 초기화합니다.
+    // 앱을 새로 실행할 때는 오늘 날짜로 시작합니다.
+    // 10분 이내의 유효한 임시저장이 있을 때만 restoreVehicleDraftAfterReload()가
+    // 임시저장에 기록된 운행일자를 복원합니다.
     const today = localDateString(new Date());
-    const key = logDatePreferenceKey();
-    if (key) {
-      try {
-        const saved = JSON.parse(localStorage.getItem(key) || "null");
-        if (saved?.activeDay === today &&
-            /^\d{4}-\d{2}-\d{2}$/.test(saved.date || "")) {
-          return saved.date;
-        }
-      } catch (_) {}
-    }
     rememberLogDatePreference(today);
     return today;
   }
