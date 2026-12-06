@@ -2540,11 +2540,29 @@
       clearTimeout(vehicleDraftSaveTimer);
       saveVehicleDraftNow();
     } else {
+      // 백그라운드에서는 타이머 실행이 지연될 수 있으므로 복귀 순간 실제 경과 시간을 확인합니다.
+      const activityExpiresAt = vehicleDraftLastActivityAt
+        ? vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL
+        : 0;
+      if (activityExpiresAt && activityExpiresAt <= Date.now()) {
+        expireVehicleDraft(loadedLogDate);
+        return;
+      }
+      if (activityExpiresAt) armVehicleDraftExpiry(activityExpiresAt, loadedLogDate);
+
       const key = vehicleDraftStorageKey(loadedLogDate);
       if (key && window.vehicleDraftStore) {
         window.vehicleDraftStore.get(key).then(record => {
-          if (record) armVehicleDraftExpiry(record.expiresAt, loadedLogDate);
-          else if (vehicleDraftRestored) expireVehicleDraft(loadedLogDate);
+          if (record) {
+            const recordExpiry = Number(record.expiresAt) || 0;
+            const latestExpiry = Math.max(recordExpiry, activityExpiresAt);
+            if (latestExpiry > Date.now()) armVehicleDraftExpiry(latestExpiry, loadedLogDate);
+            else expireVehicleDraft(loadedLogDate);
+          } else if (vehicleDraftRestored && !activityExpiresAt) {
+            expireVehicleDraft(loadedLogDate);
+          } else if (!record) {
+            vehicleDraftRestored = false;
+          }
         }).catch(() => {});
       }
     }
@@ -2609,7 +2627,17 @@
       routeDirty = hadDirtyRoute;
       $("date").value = previousDate;
       rememberLogDatePreference(previousDate);
+      return;
     }
+
+    // 날짜 선택도 사용자의 마지막 활동으로 계산합니다.
+    // 내용이 없는 날짜라도 10분 후에는 오늘 날짜로 돌아가도록 만료 시각을 관리합니다.
+    vehicleDraftLastActivityAt = Date.now();
+    const currentDateDraftSaved = await saveVehicleDraftNow(requestedDate);
+    if (!currentDateDraftSaved && previousDate !== requestedDate) {
+      clearRememberedVehicleDraftDate(previousDate);
+    }
+    armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL, requestedDate);
   });
   window.addEventListener("resize", renderWaypoints);
 
