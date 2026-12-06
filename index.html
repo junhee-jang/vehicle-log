@@ -2269,7 +2269,11 @@
     if (!key || !vehicleDataReady || vehicleDraftRestoreInProgress || !window.vehicleDraftStore) return false;
     try {
       const activityAt = vehicleDraftLastActivityAt || Date.now();
-      await window.vehicleDraftStore.save(key, captureVehicleDraft(dateOverride), activityAt);
+      const draftData = captureVehicleDraft(dateOverride);
+      // 입력 변경이 없는 상태에서 발생한 백그라운드/pagehide 저장이
+      // 기존 날짜의 유효한 임시자료를 빈 자료로 덮어쓰지 않도록 합니다.
+      if (!draftData.log && !draftData.fuel) return false;
+      await window.vehicleDraftStore.save(key, draftData, activityAt);
       return true;
     } catch (error) {
       console.warn("운행일지 임시 저장 실패", error);
@@ -2424,6 +2428,8 @@
   }
   function trackVehicleLogInput(event) {
     const target = event.target;
+    // 날짜 선택은 입력 내용 변경이 아니므로 임시저장 타이머를 예약하지 않습니다.
+    if (target?.id === "date") return;
     if (!(target instanceof Element) || !$("vehicleLogPage")?.contains(target)) return;
     if (["eventType", "eventUnitPrice", "eventAmount", "eventCost", "eventMemo", "eventShop", "eventShopCustom"].includes(target.id)) {
       vehicleFuelDraftDirty = true;
