@@ -3510,8 +3510,8 @@
       isLoadingVehicleData = true;
       try {
         dateLoadStage = "새 날짜 운행기록 조회";
-        loadedLogDate = date;
-        $("date").value = date;
+        // 조회가 성공하기 전에는 현재 날짜 포인터와 날짜 입력값을 바꾸지 않습니다.
+        // 조회 실패 시 이전 화면과 내부 loadedLogDate가 서로 달라지는 상태 불일치를 방지합니다.
         const { data: log, error } = await authClient
           .from("daily_logs")
           .select("*")
@@ -3520,6 +3520,8 @@
           .eq("log_date", date)
           .maybeSingle();
         if (error) throw error;
+        loadedLogDate = date;
+        $("date").value = date;
         currentDailyLogId = log?.id || null;
         lastSavedAt = log?.updated_at || log?.created_at || null;
         if (lastSavedAt) setLogSaveStatus("saved", lastSavedAt);
