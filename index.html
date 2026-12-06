@@ -2222,6 +2222,12 @@
   // 날짜 선호 설정 함수와 인증/운행 데이터 로직이 같은 팀·차량 식별자를 공유하도록 상위 범위에 둡니다.
   let activeTeamId = null;
   let selectedVehicleId = null;
+  // 날짜 변경 처리와 임시저장 함수가 인증 IIFE 바깥에 있으므로,
+  // 양쪽에서 공유하는 상태값은 공통 상위 스코프에 선언합니다.
+  let loadedLogDate = $("date").value;
+  let vehicleDataReady = false;
+  let routeDirty = false;
+  let hasUnsavedCurrentLogChanges = false;
 
   const VEHICLE_DRAFT_TTL = 10 * 60 * 1000;
   let vehicleDraftSaveTimer = null;
@@ -2998,11 +3004,7 @@
     let activeUserId = null;
     let selectedVehicleNumber = "181나3704";
     let currentDailyLogId = null;
-    let loadedLogDate = $("date").value;
     let isLoadingVehicleData = false;
-    let vehicleDataReady = false;
-    let routeDirty = false;
-    let hasUnsavedCurrentLogChanges = false;
     let lastSavedAt = null;
     let saveTimer = null;
     let exportDailyLogs = [];
