@@ -326,6 +326,7 @@
     tireDialog.close();
     activeTire = null;
     renderInput();
+    scheduleWeightDraftSave();
   }
   function moveToNextTire() {
     if (!activeTire || !saveActiveTireValue()) return;
@@ -346,6 +347,7 @@
     $("weightTireDialogTitle").textContent = next.axle + "축 " +
       (next.side === "left" ? "Left (좌측)" : "Right (우측)") + " 타이어 중량";
     tireValue.value = wheels[String(next.axle)]?.[next.side] ?? "";
+    scheduleWeightDraftSave();
     requestAnimationFrame(() => {
       tireValue.focus({ preventScroll: true });
       tireValue.select();
@@ -383,10 +385,12 @@
     tireDialog.close();
     activeTire = null;
     renderInput();
+    scheduleWeightDraftSave();
   });
   tireDialog.addEventListener("cancel", () => {
     activeTire = null;
     renderInput();
+    scheduleWeightDraftSave();
   });
 
   axleCount.addEventListener("change", async () => {
@@ -401,6 +405,7 @@
     const current = Number(pressureInput.value || 70);
     pressureInput.value = String(Math.max(0, Math.round((current + delta) / 10) * 10));
     renderSummary();
+    scheduleWeightDraftSave();
   }
   $("weightPressureMinus").addEventListener("click", () => adjustPressure(-10));
   $("weightPressurePlus").addEventListener("click", () => adjustPressure(10));
