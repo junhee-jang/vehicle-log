@@ -875,7 +875,7 @@
     const custom = getCustomPlates();
     if (!custom.includes(number)) custom.push(number);
     saveCustomPlates(custom); saveCustomPlateAxle(number, axleCount.value);
-    await fillVehicleSelects(); vehicleSelect.value = number; renderSummary(); loadInputRecord();
+    await fillVehicleSelects(); vehicleSelect.value = number; renderSummary(); await loadInputRecord(); scheduleWeightDraftSave();
   });
   vehicleSelect.addEventListener("focus", fillVehicleSelects);
   vehicleSelect.addEventListener("change", async () => { renderSummary(); await loadInputRecord(); scheduleWeightDraftSave(); });
