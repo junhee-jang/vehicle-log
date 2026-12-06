@@ -2287,6 +2287,14 @@
     vehicleDraftSaveTimer = setTimeout(saveVehicleDraftNow, 500);
     armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL);
   }
+  async function saveVehicleDraftImmediately() {
+    if (!vehicleDataReady || !vehicleDraftStorageKey() || vehicleDraftRestoreInProgress) return;
+    vehicleDraftLastActivityAt = Date.now();
+    vehicleDraftRestored = true;
+    clearTimeout(vehicleDraftSaveTimer);
+    armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL);
+    await saveVehicleDraftNow();
+  }
   async function clearVehicleDraftSection(section) {
     const key = vehicleDraftStorageKey();
     if (!key || !window.vehicleDraftStore) return;
@@ -2447,7 +2455,7 @@
     rememberLogDatePreference(requestedDate);
     await vehicleDataState.loadDate(requestedDate);
     vehicleDraftRestored = false;
-    scheduleVehicleDraftSave();
+    await saveVehicleDraftImmediately();
   });
   window.addEventListener("resize", renderWaypoints);
 
