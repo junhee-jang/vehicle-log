@@ -1592,6 +1592,7 @@
 </dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="vehicle-draft-store.js?v=1"></script>
 <script>
   const offices = {
     "진천지사": ["남이천", "일죽", "대소", "진천", "증평", "오창", "서청주"],
@@ -2221,6 +2222,194 @@
   // 날짜 선호 설정 함수와 인증/운행 데이터 로직이 같은 팀·차량 식별자를 공유하도록 상위 범위에 둡니다.
   let activeTeamId = null;
   let selectedVehicleId = null;
+
+  const VEHICLE_DRAFT_TTL = 10 * 60 * 1000;
+  let vehicleDraftSaveTimer = null;
+  let vehicleDraftExpiryTimer = null;
+  let vehicleDraftLastActivityAt = 0;
+  let vehicleDraftRestored = false;
+  let vehicleDraftRestoreInProgress = false;
+
+  function vehicleDraftStorageKey() {
+    return activeTeamId && selectedVehicleId
+      ? "vehicle-log-session:" + activeTeamId + ":" + selectedVehicleId
+      : null;
+  }
+  function captureVehicleDraft() {
+    return {
+      date: $("date").value || loadedLogDate || localDateString(new Date()),
+      log: {
+        previousKm: $("previousKm").value,
+        origin: $("origin").value,
+        destination: $("destination").value,
+        weather: $("weather").value,
+        customWeather: $("customWeather").value,
+        memo: $("memo").value,
+        originTimes: { ...originTimes },
+        waypoints: waypointList.map(point => ({
+          name: point.name, arrivalTime: point.arrivalTime || "",
+          departureTime: point.departureTime || "", memo: point.memo || ""
+        }))
+      },
+      fuel: {
+        type: $("eventType").value,
+        unitPrice: $("eventUnitPrice").value,
+        amount: $("eventAmount").value,
+        cost: $("eventCost").value,
+        memo: $("eventMemo").value,
+        shop: $("eventShop").value,
+        shopCustom: $("eventShopCustom").value
+      }
+    };
+  }
+  async function saveVehicleDraftNow() {
+    const key = vehicleDraftStorageKey();
+    if (!key || !vehicleDataReady || vehicleDraftRestoreInProgress || !window.vehicleDraftStore) return;
+    try {
+      const activityAt = vehicleDraftLastActivityAt || Date.now();
+      await window.vehicleDraftStore.save(key, captureVehicleDraft(), activityAt);
+    } catch (error) {
+      console.warn("운행일지 임시 저장 실패", error);
+    }
+  }
+  function armVehicleDraftExpiry(expiresAt) {
+    clearTimeout(vehicleDraftExpiryTimer);
+    const delay = Math.max(0, Number(expiresAt) - Date.now());
+    vehicleDraftExpiryTimer = setTimeout(() => expireVehicleDraft(), delay + 20);
+  }
+  function scheduleVehicleDraftSave() {
+    if (!vehicleDataReady || !vehicleDraftStorageKey() || vehicleDraftRestoreInProgress) return;
+    vehicleDraftLastActivityAt = Date.now();
+    clearTimeout(vehicleDraftSaveTimer);
+    vehicleDraftSaveTimer = setTimeout(saveVehicleDraftNow, 500);
+    armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL);
+  }
+  async function clearVehicleDraftSection(section) {
+    const key = vehicleDraftStorageKey();
+    if (!key || !window.vehicleDraftStore) return;
+    try {
+      const record = await window.vehicleDraftStore.get(key);
+      if (!record) { vehicleDraftRestored = false; return; }
+      if (record.data && Object.prototype.hasOwnProperty.call(record.data, section)) {
+        record.data[section] = null;
+      }
+      if (!record.data || (!record.data.log && !record.data.fuel)) {
+        await window.vehicleDraftStore.remove(key);
+        vehicleDraftRestored = false;
+        clearTimeout(vehicleDraftExpiryTimer);
+      } else {
+        await window.vehicleDraftStore.save(key, record.data, record.lastActivityAt);
+      }
+    } catch (error) {
+      console.warn("임시 저장 항목 정리 실패", error);
+    }
+  }
+  async function applyVehicleDraft(record) {
+    if (!record?.data) return false;
+    const draft = record.data;
+    vehicleDraftRestoreInProgress = true;
+    try {
+      if (draft.date && draft.date !== loadedLogDate) await loadCurrentLogForDate(draft.date);
+      $("date").value = draft.date || loadedLogDate;
+      rememberLogDatePreference($("date").value);
+      if (draft.log) {
+        const log = draft.log;
+        $("previousKm").value = log.previousKm ?? "";
+        $("origin").value = log.origin ?? "남청주";
+        $("destination").value = log.destination ?? "남청주";
+        $("weather").value = log.weather || "맑음";
+        $("customWeather").value = log.customWeather || "";
+        $("memo").value = log.memo || "";
+        $("customWeather").classList.toggle("hidden", $("weather").value !== "기타");
+        Object.assign(originTimes, log.originTimes || {});
+        waypointList.splice(0, waypointList.length, ...(Array.isArray(log.waypoints) ? log.waypoints : []));
+        renderWaypoints();
+        routeDirty = true;
+        hasUnsavedCurrentLogChanges = true;
+        setLogSaveStatus("unsaved");
+      }
+      if (draft.fuel) {
+        const fuel = draft.fuel;
+        $("eventType").value = fuel.type || "주유";
+        updateFuelFields(false);
+        $("eventUnitPrice").value = fuel.unitPrice ?? "";
+        $("eventAmount").value = fuel.amount ?? "";
+        $("eventCost").value = fuel.cost ?? "60,000";
+        $("eventMemo").value = fuel.memo ?? "";
+        $("eventShop").value = fuel.shop ?? "";
+        $("eventShopCustom").value = fuel.shopCustom ?? "";
+        updateFuelFields(false);
+      }
+      vehicleDraftRestored = true;
+      vehicleDraftLastActivityAt = Number(record.lastActivityAt) || Date.now();
+      armVehicleDraftExpiry(record.expiresAt);
+      return true;
+    } finally {
+      vehicleDraftRestoreInProgress = false;
+    }
+  }
+  async function restoreVehicleDraftIfAvailable() {
+    const key = vehicleDraftStorageKey();
+    if (!key || !window.vehicleDraftStore) return false;
+    try {
+      const record = await window.vehicleDraftStore.get(key);
+      if (!record) return false;
+      return await applyVehicleDraft(record);
+    } catch (error) {
+      console.warn("운행일지 임시 자료 복원 실패", error);
+      return false;
+    }
+  }
+  async function expireVehicleDraft() {
+    const key = vehicleDraftStorageKey();
+    if (!key || !window.vehicleDraftStore) return;
+    const record = await window.vehicleDraftStore.get(key);
+    if (record && Number(record.expiresAt) > Date.now()) {
+      armVehicleDraftExpiry(record.expiresAt);
+      return;
+    }
+    await window.vehicleDraftStore.remove(key);
+    clearTimeout(vehicleDraftSaveTimer);
+    vehicleDraftRestored = false;
+    vehicleDraftLastActivityAt = 0;
+    if (!vehicleDataReady || !activeTeamId || !activeUserId) return;
+    try {
+      const today = localDateString(new Date());
+      hasUnsavedCurrentLogChanges = false;
+      routeDirty = false;
+      await loadCurrentLogForDate(today);
+      resetEventEntryFields();
+      rememberLogDatePreference(today);
+    } catch (error) {
+      console.warn("임시 자료 만료 후 오늘 날짜 복귀 실패", error);
+      $("date").value = localDateString(new Date());
+    }
+  }
+  document.addEventListener("input", event => {
+    const target = event.target;
+    if (target instanceof Element && $("vehicleLogPage")?.contains(target)) scheduleVehicleDraftSave();
+  }, true);
+  document.addEventListener("change", event => {
+    const target = event.target;
+    if (target instanceof Element && $("vehicleLogPage")?.contains(target)) scheduleVehicleDraftSave();
+  }, true);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      clearTimeout(vehicleDraftSaveTimer);
+      saveVehicleDraftNow();
+    } else {
+      const key = vehicleDraftStorageKey();
+      if (key && window.vehicleDraftStore) {
+        window.vehicleDraftStore.get(key).then(record => {
+          if (record) armVehicleDraftExpiry(record.expiresAt);
+        }).catch(() => {});
+      }
+    }
+  });
+  window.addEventListener("pagehide", () => {
+    clearTimeout(vehicleDraftSaveTimer);
+    saveVehicleDraftNow();
+  });
   function logDatePreferenceKey() {
     return activeTeamId && selectedVehicleId
       ? "vehicleLogDatePreference:" + activeTeamId + ":" + selectedVehicleId
@@ -2237,9 +2426,12 @@
     rememberLogDatePreference(today);
     return today;
   }
-  $("date").addEventListener("change", () => {
-    rememberLogDatePreference($("date").value);
-    vehicleDataState.loadDate($("date").value);
+  $("date").addEventListener("change", async () => {
+    const requestedDate = $("date").value;
+    rememberLogDatePreference(requestedDate);
+    await vehicleDataState.loadDate(requestedDate);
+    vehicleDraftRestored = false;
+    scheduleVehicleDraftSave();
   });
   window.addEventListener("resize", renderWaypoints);
 
@@ -2329,6 +2521,7 @@
 
       stage = "서버 저장";
       await vehicleDataState.saveEvent(addedEvent);
+      await clearVehicleDraftSection("fuel");
       stage = "화면 갱신";
       refreshExportTables();
 
@@ -2993,6 +3186,7 @@
         $("date").value = loadedLogDate;
         initStage = "운행기록 조회";
         await loadCurrentLogForDate(loadedLogDate);
+        await restoreVehicleDraftIfAvailable();
         setVehicleLogReady(true);
         initStage = "월별 자료 조회";
         try {
@@ -3097,6 +3291,7 @@
         hasUnsavedCurrentLogChanges = false;
         lastSavedAt = new Date();
         setLogSaveStatus("saved", lastSavedAt);
+        await clearVehicleDraftSection("log");
       }
       return saved.id;
     }
@@ -3116,6 +3311,7 @@
       if (routeChanged) routeDirty = true;
       hasUnsavedCurrentLogChanges = true;
       setLogSaveStatus("unsaved");
+      scheduleVehicleDraftSave();
     }
 
     function confirmDiscardUnsavedLog(actionLabel) {
@@ -4956,7 +5152,7 @@
           setAppScreen("vehicle-log");
           // 메인메뉴에서 운행일지로 들어올 때마다 오늘 날짜의 기록을 불러옵니다.
           const today = localDateString(new Date());
-          if (activeUserId && today !== loadedLogDate) {
+          if (activeUserId && today !== loadedLogDate && !vehicleDraftRestored) {
             vehicleDataState.loadDate(today);
           }
         } else if (menu === "documents") {
@@ -5000,7 +5196,7 @@
     });
   })();
 </script>
-<script src="vehicle-weight.js?v=6"></script>
+<script src="vehicle-weight.js?v=7"></script>
 </body>
 </html>
 
