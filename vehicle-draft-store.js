@@ -71,6 +71,9 @@
       const tx = db.transaction(STORE_NAME, "readonly");
       record = await requestResult(tx.objectStore(STORE_NAME).get(normalizedKey));
     } catch (error) {
+      record = null;
+    }
+    if (!record) {
       try {
         const raw = localStorage.getItem(fallbackPrefix + normalizedKey);
         record = raw ? JSON.parse(raw) : null;
