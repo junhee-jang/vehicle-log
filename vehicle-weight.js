@@ -23,6 +23,119 @@
   let wheels = {};
   let activeTire = null;
   let records = [];
+  const WEIGHT_DRAFT_TTL = 10 * 60 * 1000;
+  let weightDraftSaveTimer = null;
+  let weightDraftExpiryTimer = null;
+  let weightDraftLastActivityAt = 0;
+  let weightDraftRestored = false;
+
+  function weightDraftKey() {
+    return ctx.teamId && ctx.userId ? "vehicle-weight-input:" + ctx.teamId + ":" + ctx.userId : null;
+  }
+  function captureWeightDraft() {
+    return {
+      checkDate: checkDate.value,
+      axleCount: axleCount.value,
+      vehicleNumber: vehicleSelect.value,
+      rentalType: $("weightRentalType").value,
+      pressure: pressureInput.value,
+      wheels: JSON.parse(JSON.stringify(wheels || {})),
+      activeTire: activeTire ? { ...activeTire } : null,
+      activeTireValue: activeTire ? tireValue.value : null
+    };
+  }
+  async function saveWeightDraftNow() {
+    const key = weightDraftKey();
+    if (!key || !window.vehicleDraftStore) return;
+    try {
+      const activityAt = weightDraftLastActivityAt || Date.now();
+      await window.vehicleDraftStore.save(key, captureWeightDraft(), activityAt);
+    } catch (error) { console.warn("차량제원 임시 저장 실패", error); }
+  }
+  function armWeightDraftExpiry(expiresAt) {
+    clearTimeout(weightDraftExpiryTimer);
+    weightDraftExpiryTimer = setTimeout(expireWeightDraft, Math.max(0, Number(expiresAt) - Date.now()) + 20);
+  }
+  function scheduleWeightDraftSave() {
+    if (!ctx.teamId || !ctx.userId || !window.vehicleDraftStore) return;
+    weightDraftLastActivityAt = Date.now();
+    clearTimeout(weightDraftSaveTimer);
+    weightDraftSaveTimer = setTimeout(saveWeightDraftNow, 500);
+    armWeightDraftExpiry(weightDraftLastActivityAt + WEIGHT_DRAFT_TTL);
+  }
+  async function restoreWeightDraft() {
+    const key = weightDraftKey();
+    if (!key || !window.vehicleDraftStore) return false;
+    const record = await window.vehicleDraftStore.get(key);
+    if (!record?.data) return false;
+    const draft = record.data;
+    checkDate.value = draft.checkDate || today();
+    axleCount.value = draft.axleCount === "5" ? "5" : "3";
+    await fillVehicleSelects();
+    if (draft.vehicleNumber && [...vehicleSelect.options].some(option => option.value === draft.vehicleNumber)) {
+      vehicleSelect.value = draft.vehicleNumber;
+    }
+    $("weightRentalType").value = draft.rentalType || "임차";
+    pressureInput.value = draft.pressure || "70";
+    wheels = draft.wheels && typeof draft.wheels === "object" ? draft.wheels : {};
+    renderInput();
+    if (draft.activeTire && draft.activeTireValue != null) {
+      activeTire = { axle: Number(draft.activeTire.axle), side: draft.activeTire.side };
+      if (activeTire.axle >= 1 && activeTire.axle <= Number(axleCount.value) && ["left", "right"].includes(activeTire.side)) {
+        openTireDialog(activeTire.axle, activeTire.side);
+        tireValue.value = String(draft.activeTireValue);
+      } else activeTire = null;
+    }
+    weightDraftRestored = true;
+    weightDraftLastActivityAt = Number(record.lastActivityAt) || Date.now();
+    armWeightDraftExpiry(record.expiresAt);
+    saveStatus.textContent = "작성 중이던 차량제원 임시 입력을 복원했습니다.";
+    return true;
+  }
+  async function expireWeightDraft() {
+    const key = weightDraftKey();
+    if (!key || !window.vehicleDraftStore) return;
+    const record = await window.vehicleDraftStore.get(key);
+    if (record && Number(record.expiresAt) > Date.now()) {
+      armWeightDraftExpiry(record.expiresAt);
+      return;
+    }
+    await window.vehicleDraftStore.remove(key);
+    clearTimeout(weightDraftSaveTimer);
+    weightDraftRestored = false;
+    weightDraftLastActivityAt = 0;
+    checkDate.value = today();
+    axleCount.value = "3";
+    setDefaultPlate();
+    $("weightRentalType").value = "임차";
+    pressureInput.value = "70";
+    wheels = {};
+    activeTire = null;
+    if (tireDialog.open) tireDialog.close();
+    await fillVehicleSelects();
+    renderInput();
+    await loadInputRecord();
+    saveStatus.textContent = "임시 입력이 만료되어 오늘 날짜로 초기화했습니다.";
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && !page.hidden) {
+      clearTimeout(weightDraftSaveTimer);
+      saveWeightDraftNow();
+    } else if (document.visibilityState === "visible" && !page.hidden) {
+      const key = weightDraftKey();
+      if (key && window.vehicleDraftStore) {
+        window.vehicleDraftStore.get(key).then(record => {
+          if (record) armWeightDraftExpiry(record.expiresAt);
+        }).catch(() => {});
+      }
+    }
+  });
+  window.addEventListener("pagehide", () => {
+    if (!page.hidden) {
+      clearTimeout(weightDraftSaveTimer);
+      saveWeightDraftNow();
+    }
+  });
   let inputLoadSequence = 0;
 
   const today = () => ctx.today ? ctx.today(new Date()) : new Date().toISOString().slice(0, 10);
@@ -206,6 +319,7 @@
     if (raw === "") delete wheels[key][activeTire.side];
     else wheels[key][activeTire.side] = Number(raw);
     renderInput();
+    scheduleWeightDraftSave();
     return true;
   }
   function closeTireInput() {
@@ -257,6 +371,7 @@
   });
   tireValue.addEventListener("input", () => {
     if (!activeTire) return;
+    scheduleWeightDraftSave();
     const raw = tireValue.value.trim();
     const value = raw === "" ? null : numberOrNull(raw);
     renderSummary(value === null && raw !== "" ? null : {
@@ -279,7 +394,8 @@
     if (Number(axleCount.value) === 5 && !pressureInput.value) pressureInput.value = "70";
     await fillVehicleSelects();
     renderInput();
-    loadInputRecord();
+    await loadInputRecord();
+    scheduleWeightDraftSave();
   });
   function adjustPressure(delta) {
     const current = Number(pressureInput.value || 70);
@@ -292,6 +408,7 @@
     const value = Number(pressureInput.value);
     pressureInput.value = String(!Number.isFinite(value) || value < 0 ? 70 : Math.max(0, Math.round(value / 10) * 10));
     renderSummary();
+    scheduleWeightDraftSave();
   });
 
   async function vehicleNumbersByAxle() {
@@ -401,6 +518,9 @@
         .upsert(payload, { onConflict: "team_id,vehicle_number,check_date" });
       if (error) throw error;
       saveStatus.textContent = "저장 완료 · " + plate + " · " + date;
+      await window.vehicleDraftStore?.remove(weightDraftKey());
+      weightDraftRestored = false;
+      clearTimeout(weightDraftExpiryTimer);
       await fillVehicleSelects();
       await refreshRecords();
     } catch (error) {
@@ -434,6 +554,9 @@
           .eq("team_id", ctx.teamId).eq("vehicle_number", plate).eq("check_date", date);
         if (error) throw error;
       }
+      await window.vehicleDraftStore?.remove(weightDraftKey());
+      weightDraftRestored = false;
+      clearTimeout(weightDraftExpiryTimer);
       wheels = {};
       if (Number(axleCount.value) === 5) pressureInput.value = "70";
       renderInput();
@@ -721,10 +844,10 @@
 
   $("weightSaveButton").addEventListener("click", saveRecord);
   $("weightDeleteButton").addEventListener("click", deleteRecord);
-  checkDate.addEventListener("change", () => { try { localStorage.setItem("vehicleWeightLastCheckDate",checkDate.value); } catch (_) {} loadInputRecord(); });
+  checkDate.addEventListener("change", async () => { try { localStorage.setItem("vehicleWeightLastCheckDate",checkDate.value); } catch (_) {} await loadInputRecord(); scheduleWeightDraftSave(); });
   checkDate.addEventListener("change", renderSummary);
   vehicleSelect.addEventListener("input", renderSummary);
-  $("weightRentalType").addEventListener("change", renderSummary);
+  $("weightRentalType").addEventListener("change", () => { renderSummary(); scheduleWeightDraftSave(); });
   $("weightBackButton").addEventListener("click", ctx.returnHome);
 
   document.querySelectorAll("[data-weight-tab]").forEach(button => button.addEventListener("click", () => {
@@ -750,7 +873,7 @@
     await fillVehicleSelects(); vehicleSelect.value = number; renderSummary(); loadInputRecord();
   });
   vehicleSelect.addEventListener("focus", fillVehicleSelects);
-  vehicleSelect.addEventListener("change", () => { renderSummary(); loadInputRecord(); });
+  vehicleSelect.addEventListener("change", async () => { renderSummary(); await loadInputRecord(); scheduleWeightDraftSave(); });
 
   function initYearOptions() {
     const select = $("weightQueryYear");
@@ -774,7 +897,11 @@
     // 기존에는 아래 가드가 먼저 실행되어 새로고침 직후 날짜와 타이어 버튼이 빈 채로 남을 수 있었습니다.
     // 차량제원등록 화면을 열 때마다 오늘 날짜를 기본으로 지정합니다.
     // 오늘 날짜에 기존 기록이 있으면 loadInputRecord()가 그대로 불러옵니다.
-    checkDate.value = today();
+    const draftRecord = await (async () => {
+      const key = weightDraftKey();
+      return key && window.vehicleDraftStore ? window.vehicleDraftStore.get(key) : null;
+    })();
+    checkDate.value = draftRecord?.data?.checkDate || today();
     if (!ctx.teamId || !ctx.client) {
       wheels = {};
       renderInput();
@@ -785,10 +912,13 @@
     if (!vehicleSelect.value) setDefaultPlate();
     initYearOptions();
 
-    // 저장된 서버 기록만 표시하며, 저장하지 않은 임시 입력값은 복원하지 않습니다.
     wheels = {};
     renderInput();
     await loadInputRecord();
+    if (draftRecord?.data) {
+      try { await restoreWeightDraft(); }
+      catch (error) { console.warn("차량제원 임시 자료 복원 실패", error); }
+    }
     await refreshRecords();
   };
 
