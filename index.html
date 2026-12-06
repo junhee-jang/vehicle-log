@@ -2379,6 +2379,19 @@
       return false;
     }
   }
+  async function restoreVehicleDraftForDate(date) {
+    const key = vehicleDraftStorageKey();
+    if (!date || !key || !window.vehicleDraftStore) return false;
+    try {
+      const record = await window.vehicleDraftStore.get(key);
+      // 다른 날짜의 임시자료는 현재 화면에 적용하지 않습니다.
+      if (!record?.data || record.data.date !== date) return false;
+      return await applyVehicleDraft(record);
+    } catch (error) {
+      console.warn("선택 날짜 임시 자료 복원 실패", { date, error });
+      return false;
+    }
+  }
   async function expireVehicleDraft() {
     const key = vehicleDraftStorageKey();
     if (!key || !window.vehicleDraftStore) return;
@@ -2481,6 +2494,11 @@
     routeDirty = false;
     rememberLogDatePreference(requestedDate);
     await vehicleDataState.loadDate(requestedDate);
+
+    // 서버 기록을 불러온 뒤, 해당 날짜에 저장된 임시자료가 있으면 덮어 적용합니다.
+    if ($("date").value === requestedDate && loadedLogDate === requestedDate) {
+      await restoreVehicleDraftForDate(requestedDate);
+    }
 
     // 새 날짜 조회가 실패했다면 기존 화면이 유지되므로 변경 상태도 복구합니다.
     if ($("date").value !== requestedDate || loadedLogDate !== requestedDate) {
