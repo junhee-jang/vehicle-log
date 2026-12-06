@@ -299,6 +299,7 @@
 
   function openTireDialog(axle, side) {
     activeTire = { axle, side };
+    scheduleWeightDraftSave();
     $("weightTireDialogTitle").textContent = axle + "축 " + (side === "left" ? "Left (좌측)" : "Right (우측)") + " 타이어 중량";
     tireValue.value = wheels[String(axle)]?.[side] ?? "";
     tireDialog.showModal();
