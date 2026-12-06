@@ -2232,6 +2232,7 @@
   const VEHICLE_DRAFT_TTL = 10 * 60 * 1000;
   let vehicleDraftSaveTimer = null;
   let vehicleDraftExpiryTimer = null;
+  let vehicleDraftExpiryDate = null;
   let vehicleDraftLastActivityAt = 0;
   let vehicleDraftRestored = false;
   let vehicleDraftRestoreInProgress = false;
@@ -2292,10 +2293,16 @@
       return false;
     }
   }
-  function armVehicleDraftExpiry(expiresAt) {
+  function armVehicleDraftExpiry(expiresAt, date = loadedLogDate) {
     clearTimeout(vehicleDraftExpiryTimer);
+    vehicleDraftExpiryDate = date;
     const delay = Math.max(0, Number(expiresAt) - Date.now());
-    vehicleDraftExpiryTimer = setTimeout(() => expireVehicleDraft(), delay + 20);
+    vehicleDraftExpiryTimer = setTimeout(() => {
+      if (vehicleDraftExpiryDate !== date) return;
+      vehicleDraftExpiryTimer = null;
+      vehicleDraftExpiryDate = null;
+      expireVehicleDraft(date);
+    }, delay + 20);
   }
   function scheduleVehicleDraftSave() {
     if (!vehicleDataReady || !vehicleDraftStorageKey() || vehicleDraftRestoreInProgress) return;
@@ -2303,7 +2310,7 @@
     vehicleDraftRestored = true;
     clearTimeout(vehicleDraftSaveTimer);
     vehicleDraftSaveTimer = setTimeout(saveVehicleDraftNow, 500);
-    armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL);
+    armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL, loadedLogDate);
   }
   async function saveVehicleDraftImmediately(dateOverride = null) {
     if (!vehicleDataReady || !vehicleDraftStorageKey() || vehicleDraftRestoreInProgress) return false;
@@ -2312,7 +2319,7 @@
     const saved = await saveVehicleDraftNow(dateOverride);
     if (saved) {
       vehicleDraftRestored = true;
-      armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL);
+      armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL, dateOverride || loadedLogDate);
     }
     return saved;
   }
@@ -2321,15 +2328,27 @@
     if (!key || !window.vehicleDraftStore) return;
     try {
       const record = await window.vehicleDraftStore.get(key);
-      if (!record) { vehicleDraftRestored = false; clearTimeout(vehicleDraftExpiryTimer); return; }
+      if (!record) {
+        if (date === loadedLogDate) vehicleDraftRestored = false;
+        if (vehicleDraftExpiryDate === date) {
+          clearTimeout(vehicleDraftExpiryTimer);
+          vehicleDraftExpiryTimer = null;
+          vehicleDraftExpiryDate = null;
+        }
+        return;
+      }
       if (record.data && Object.prototype.hasOwnProperty.call(record.data, section)) {
         record.data[section] = null;
       }
       if (section === "fuel") vehicleFuelDraftDirty = false;
       if (!record.data || (!record.data.log && !record.data.fuel)) {
         await window.vehicleDraftStore.remove(key);
-        vehicleDraftRestored = false;
-        clearTimeout(vehicleDraftExpiryTimer);
+        if (date === loadedLogDate) vehicleDraftRestored = false;
+        if (vehicleDraftExpiryDate === date) {
+          clearTimeout(vehicleDraftExpiryTimer);
+          vehicleDraftExpiryTimer = null;
+          vehicleDraftExpiryDate = null;
+        }
       } else {
         vehicleDraftRestored = true;
         await window.vehicleDraftStore.save(key, record.data, record.lastActivityAt);
@@ -2377,7 +2396,8 @@
       }
       vehicleDraftRestored = true;
       vehicleDraftLastActivityAt = Number(record.lastActivityAt) || Date.now();
-      armVehicleDraftExpiry(record.expiresAt);
+      vehicleDraftRestored = draft.date === loadedLogDate;
+      armVehicleDraftExpiry(record.expiresAt, draft.date || loadedLogDate);
       return true;
     } finally {
       vehicleDraftRestoreInProgress = false;
@@ -2398,7 +2418,10 @@
           await window.vehicleDraftStore.remove(legacyKey);
         }
       }
-      if (!record) return false;
+      if (!record) {
+        vehicleDraftRestored = false;
+        return false;
+      }
       return await applyVehicleDraft(record);
     } catch (error) {
       console.warn("운행일지 임시 자료 복원 실패", error);
@@ -2411,22 +2434,27 @@
     try {
       const record = await window.vehicleDraftStore.get(key);
       // 다른 날짜의 임시자료는 현재 화면에 적용하지 않습니다.
-      if (!record?.data || record.data.date !== date) return false;
+      if (!record?.data || record.data.date !== date) {
+        if (date === loadedLogDate) vehicleDraftRestored = false;
+        return false;
+      }
       return await applyVehicleDraft(record);
     } catch (error) {
       console.warn("선택 날짜 임시 자료 복원 실패", { date, error });
       return false;
     }
   }
-  async function expireVehicleDraft() {
-    const key = vehicleDraftStorageKey(loadedLogDate);
+  async function expireVehicleDraft(date = loadedLogDate) {
+    const key = vehicleDraftStorageKey(date);
     if (!key || !window.vehicleDraftStore) return;
     const record = await window.vehicleDraftStore.get(key);
     if (record && Number(record.expiresAt) > Date.now()) {
-      armVehicleDraftExpiry(record.expiresAt);
+      armVehicleDraftExpiry(record.expiresAt, date);
       return;
     }
     await window.vehicleDraftStore.remove(key);
+    // 다른 날짜의 임시자료가 만료된 경우 현재 편집 중인 날짜 화면은 건드리지 않습니다.
+    if (date !== loadedLogDate) return;
     clearTimeout(vehicleDraftSaveTimer);
     vehicleDraftRestored = false;
     vehicleDraftLastActivityAt = 0;
@@ -2470,8 +2498,8 @@
       const key = vehicleDraftStorageKey(loadedLogDate);
       if (key && window.vehicleDraftStore) {
         window.vehicleDraftStore.get(key).then(record => {
-          if (record) armVehicleDraftExpiry(record.expiresAt);
-          else if (vehicleDraftRestored) expireVehicleDraft();
+          if (record) armVehicleDraftExpiry(record.expiresAt, loadedLogDate);
+          else if (vehicleDraftRestored) expireVehicleDraft(loadedLogDate);
         }).catch(() => {});
       }
     }
