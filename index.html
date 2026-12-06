@@ -2229,6 +2229,7 @@
   let vehicleDraftLastActivityAt = 0;
   let vehicleDraftRestored = false;
   let vehicleDraftRestoreInProgress = false;
+  let vehicleDraftExpiryPending = false;
   let vehicleFuelDraftDirty = false;
 
   function vehicleDraftStorageKey() {
@@ -2375,7 +2376,11 @@
     clearTimeout(vehicleDraftSaveTimer);
     vehicleDraftRestored = false;
     vehicleDraftLastActivityAt = 0;
-    if (!vehicleDataReady || !activeTeamId || !activeUserId) return;
+    if (!vehicleDataReady || !activeTeamId || !activeUserId) {
+      vehicleDraftExpiryPending = true;
+      return;
+    }
+    vehicleDraftExpiryPending = false;
     try {
       const today = localDateString(new Date());
       hasUnsavedCurrentLogChanges = false;
@@ -3198,6 +3203,7 @@
         await loadCurrentLogForDate(loadedLogDate);
         await restoreVehicleDraftIfAvailable();
         setVehicleLogReady(true);
+        if (vehicleDraftExpiryPending) await expireVehicleDraft();
         initStage = "월별 자료 조회";
         try {
           await loadMonthData();
