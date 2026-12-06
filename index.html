@@ -2237,9 +2237,9 @@
       ? "vehicle-log-session:" + activeTeamId + ":" + selectedVehicleId
       : null;
   }
-  function captureVehicleDraft() {
+  function captureVehicleDraft(dateOverride = null) {
     return {
-      date: $("date").value || loadedLogDate || localDateString(new Date()),
+      date: dateOverride || $("date").value || loadedLogDate || localDateString(new Date()),
       log: (hasUnsavedCurrentLogChanges || routeDirty) ? {
         previousKm: $("previousKm").value,
         origin: $("origin").value,
@@ -2264,12 +2264,12 @@
       } : null
     };
   }
-  async function saveVehicleDraftNow() {
+  async function saveVehicleDraftNow(dateOverride = null) {
     const key = vehicleDraftStorageKey();
     if (!key || !vehicleDataReady || vehicleDraftRestoreInProgress || !window.vehicleDraftStore) return;
     try {
       const activityAt = vehicleDraftLastActivityAt || Date.now();
-      await window.vehicleDraftStore.save(key, captureVehicleDraft(), activityAt);
+      await window.vehicleDraftStore.save(key, captureVehicleDraft(dateOverride), activityAt);
     } catch (error) {
       console.warn("운행일지 임시 저장 실패", error);
     }
@@ -2287,13 +2287,13 @@
     vehicleDraftSaveTimer = setTimeout(saveVehicleDraftNow, 500);
     armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL);
   }
-  async function saveVehicleDraftImmediately() {
+  async function saveVehicleDraftImmediately(dateOverride = null) {
     if (!vehicleDataReady || !vehicleDraftStorageKey() || vehicleDraftRestoreInProgress) return;
     vehicleDraftLastActivityAt = Date.now();
     vehicleDraftRestored = true;
     clearTimeout(vehicleDraftSaveTimer);
     armVehicleDraftExpiry(vehicleDraftLastActivityAt + VEHICLE_DRAFT_TTL);
-    await saveVehicleDraftNow();
+    await saveVehicleDraftNow(dateOverride);
   }
   async function clearVehicleDraftSection(section) {
     const key = vehicleDraftStorageKey();
@@ -2452,10 +2452,29 @@
   }
   $("date").addEventListener("change", async () => {
     const requestedDate = $("date").value;
+    const previousDate = loadedLogDate || localDateString(new Date());
+    if (!requestedDate || requestedDate === previousDate) return;
+
+    // 날짜 입력 요소는 change 시점에 이미 새 날짜로 바뀌어 있으므로,
+    // 화면 데이터가 교체되기 전에 기존 날짜를 지정해 임시저장합니다.
+    const hadUnsavedLog = hasUnsavedCurrentLogChanges;
+    const hadDirtyRoute = routeDirty;
+    await saveVehicleDraftImmediately(previousDate);
+
+    // 임시저장이 끝났으므로 날짜 변경 확인창에서 임시자료를 버리도록
+    // 유도하지 않게 하고, 서버 저장 상태와는 별개로 초안만 보존합니다.
+    hasUnsavedCurrentLogChanges = false;
+    routeDirty = false;
     rememberLogDatePreference(requestedDate);
     await vehicleDataState.loadDate(requestedDate);
-    vehicleDraftRestored = false;
-    await saveVehicleDraftImmediately();
+
+    // 새 날짜 조회가 실패했다면 기존 화면이 유지되므로 변경 상태도 복구합니다.
+    if (loadedLogDate !== requestedDate) {
+      hasUnsavedCurrentLogChanges = hadUnsavedLog;
+      routeDirty = hadDirtyRoute;
+      $("date").value = previousDate;
+      rememberLogDatePreference(previousDate);
+    }
   });
   window.addEventListener("resize", renderWaypoints);
 
