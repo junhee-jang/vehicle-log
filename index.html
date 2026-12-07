@@ -2307,6 +2307,7 @@
       // 재실행 시 복원할 날짜를 동기적으로 남겨 둡니다.
       rememberVehicleDraftDate(draftDate);
       await window.vehicleDraftStore.save(key, draftData, activityAt);
+      if (allowDateOnly) vehicleDraftRestored = true;
       return true;
     } catch (error) {
       console.warn("운행일지 임시 저장 실패", error);
