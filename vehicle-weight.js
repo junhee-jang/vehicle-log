@@ -955,14 +955,19 @@
         if (!vehicleSelect.value) setDefaultPlate();
         initYearOptions();
 
-        // 서버 기록을 먼저 읽고, 존재하는 경우에도 마지막 미저장 입력을 우선 복원합니다.
-        // 임시저장은 위에서 읽은 동일한 레코드를 사용해 중복 조회/복원 경쟁을 방지합니다.
-        wheels = {};
-        renderInput();
-        await loadInputRecord();
+        // 임시저장이 있으면 먼저 복원하고, 서버의 빈 기록 조회가 복원값을 덮어쓰지 않도록 합니다.
+        // 임시저장이 없는 경우에만 기존 서버 기록 조회 흐름을 실행합니다.
+        activeTire = null;
         if (draftRecord?.data) {
-          try { await restoreWeightDraft(draftRecord, { vehicleSelectsReady: true }); }
-          catch (error) { console.warn("차량제원 임시 자료 복원 실패", error); }
+          try {
+            await restoreWeightDraft(draftRecord, { vehicleSelectsReady: true });
+          } catch (error) {
+            console.warn("차량제원 임시 자료 복원 실패", error);
+          }
+        } else {
+          wheels = {};
+          renderInput();
+          await loadInputRecord();
         }
         await refreshRecords();
       } finally {
