@@ -1250,14 +1250,15 @@
     </section>
 
   </div>
-  <section class="card fuel-card" data-log-panel="expenses" hidden>
-      <div class="fuel-panel-heading">
-        <h2>주유 · 정비내역</h2>
-        <div class="fuel-panel-actions">
-          <button type="button" class="primary" id="addEvent">저장</button>
-          <button type="button" class="log-reset-button" id="resetEventsButton">초기화</button>
-        </div>
+  <div data-log-panel="expenses" hidden>
+    <div class="log-record-heading fuel-record-heading">
+      <div class="log-record-title"><h2>주유 · 정비내역</h2></div>
+      <div class="log-record-actions">
+        <button type="button" class="primary" id="addEvent">저장</button>
+        <button type="button" class="log-reset-button" id="resetEventsButton">초기화</button>
       </div>
+    </div>
+    <section class="card fuel-card">
       <div class="fuel-content" id="fuelContent">
         <p class="small-note" style="margin-top:0;">운행 중 발생한 기록을 필요한 만큼 추가하세요.</p>
         <div class="fuel-grid event-entry-grid">
@@ -5566,7 +5567,7 @@
     .shared-date-bar { display:flex; align-items:center; justify-content:flex-start; gap:clamp(8px,2vw,18px); min-height:78px; margin:0 0 10px; padding:15px 16px; border:1px solid #303947; border-radius:13px; background:#1b2029; }
     .shared-date-group,.shared-weather-group { display:flex; align-items:center; gap:7px; min-width:0; }
     .shared-date-icon { width:23px; height:23px; flex:0 0 23px; color:#b9c5d2; }
-    .shared-date-bar label { margin:0; font-size:13px; font-weight:700; white-space:nowrap; }
+    .shared-date-bar label { margin:0; font-size:17px; line-height:1.2; font-weight:750; letter-spacing:-.35px; white-space:nowrap; }
     .shared-date-bar input[type="date"] { width:148px; min-width:0; min-height:42px; padding:7px 6px; font-size:13px; }
     .shared-weather-group select { width:88px; min-width:0; min-height:42px; padding:7px 5px; font-size:13px; }
     .shared-weather-group .shared-custom-weather { width:116px; min-width:0; min-height:42px; padding:7px 8px; font-size:12px; }
@@ -5579,15 +5580,16 @@
     .route-heading-row .previous-km-inline label { margin:0; font-size:11px; white-space:nowrap; }
     .route-heading-row .previous-km-inline input { width:88px; min-width:0; min-height:34px; padding:5px 7px; font-size:12px; text-align:right; }
     [data-log-panel][hidden] { display:none !important; }
-    .fuel-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 16px; border-bottom:1px solid #343b47; }
-    .fuel-panel-heading h2 { margin:0; font-size:17px; }
-    .fuel-panel-actions { display:flex; align-items:center; gap:8px; flex:0 0 auto; }
-    .fuel-panel-actions button { min-width:72px; min-height:38px; padding:8px 12px; font-size:13px; }
+    .fuel-record-heading { margin:0 0 12px; padding:0 2px; }
+    .fuel-record-heading .log-record-title h2 { font-size:17px; font-weight:750; }
+    .fuel-card { margin-top:0; }
+    .fuel-content { padding:0 19px 19px; }
+    .fuel-content > .small-note:first-child { margin-top:0 !important; }
     @media(max-width:520px) {
       .shared-date-bar { gap:9px; min-height:74px; padding:11px 9px; }
       .shared-date-group,.shared-weather-group { gap:5px; }
       .shared-date-icon { width:20px; height:20px; flex-basis:20px; }
-      .shared-date-bar label { font-size:11px; }
+      .shared-date-bar label { font-size:15px; font-weight:750; }
       .shared-date-bar input[type="date"] { width:128px; min-height:40px; padding:6px 3px; font-size:12px; }
       .shared-weather-group select { width:74px; min-height:40px; padding:6px 3px; font-size:12px; }
       .shared-weather-group .shared-custom-weather { width:90px; min-height:40px; font-size:11px; }
@@ -5596,9 +5598,8 @@
       .route-heading-row .previous-km-inline { gap:4px; }
       .route-heading-row .previous-km-inline label { font-size:10px; }
       .route-heading-row .previous-km-inline input { width:78px; min-height:33px; padding:4px 5px; font-size:11px; }
-      .fuel-panel-heading { align-items:center; padding:12px; }
-      .fuel-panel-heading h2 { font-size:15px; }
-      .fuel-panel-actions { gap:6px; }
-      .fuel-panel-actions button { min-width:62px; padding:7px 9px; font-size:12px; }
+      .fuel-record-heading { margin-bottom:10px; }
+      .fuel-record-heading .log-record-title h2 { font-size:15px; }
+      .fuel-content { padding:0 12px 12px; }
     }
 </style>
