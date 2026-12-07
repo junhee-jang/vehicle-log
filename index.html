@@ -5353,14 +5353,20 @@
     });
     document.getElementById("documentsBackButton")?.addEventListener("click", returnToHome);
     document.querySelectorAll("[data-home-menu]").forEach(button => {
-      button.addEventListener("click", () => {
+      button.addEventListener("click", async () => {
         const menu = button.dataset.homeMenu;
         if (menu === "vehicle-log") {
           setAppScreen("vehicle-log");
-          // 메인메뉴에서 운행일지로 들어올 때마다 오늘 날짜의 기록을 불러옵니다.
+          // 재진입할 때마다 10분 유효한 날짜 포인터와 임시자료를 먼저 확인합니다.
+          // 입력 내용이 없는 날짜 전용 임시자료도 복원 대상으로 취급합니다.
           const today = localDateString(new Date());
-          if (activeUserId && today !== loadedLogDate && !vehicleDraftRestored) {
-            vehicleDataState.loadDate(today);
+          let restoredDraft = false;
+          if (activeUserId && vehicleDataReady) {
+            restoredDraft = await restoreVehicleDraftAfterReload(today);
+          }
+          // 유효한 임시자료가 없을 때만 오늘 날짜를 기본으로 불러옵니다.
+          if (activeUserId && today !== loadedLogDate && !restoredDraft) {
+            await vehicleDataState.loadDate(today);
           }
         } else if (menu === "documents") {
           setAppScreen("documents");
