@@ -944,7 +944,14 @@
           : null;
 
         checkDate.value = draftRecord?.data?.checkDate || today();
+        if (draftRecord?.data?.axleCount) {
+          axleCount.value = draftRecord.data.axleCount === "5" ? "5" : "3";
+        }
         await fillVehicleSelects();
+        if (draftRecord?.data?.vehicleNumber &&
+            [...vehicleSelect.options].some(option => option.value === draftRecord.data.vehicleNumber)) {
+          vehicleSelect.value = draftRecord.data.vehicleNumber;
+        }
         if (!vehicleSelect.value) setDefaultPlate();
         initYearOptions();
 
