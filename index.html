@@ -2293,7 +2293,7 @@
       } : null
     };
   }
-  async function saveVehicleDraftNow(dateOverride = null) {
+  async function saveVehicleDraftNow(dateOverride = null, allowDateOnly = false) {
     const draftDate = dateOverride || loadedLogDate || $("date").value;
     const key = vehicleDraftStorageKey(draftDate);
     if (!key || !vehicleDataReady || vehicleDraftRestoreInProgress || !window.vehicleDraftStore) return false;
@@ -2302,7 +2302,7 @@
       const draftData = captureVehicleDraft(draftDate);
       // 입력 변경이 없는 상태에서 발생한 백그라운드/pagehide 저장이
       // 기존 날짜의 유효한 임시자료를 빈 자료로 덮어쓰지 않도록 합니다.
-      if (!draftData.log && !draftData.fuel) return false;
+      if (!draftData.log && !draftData.fuel && !allowDateOnly) return false;
       // 비동기 IndexedDB 저장이 끝나기 전에 모바일 브라우저가 페이지를 정지시켜도
       // 재실행 시 복원할 날짜를 동기적으로 남겨 둡니다.
       rememberVehicleDraftDate(draftDate);
@@ -2633,7 +2633,7 @@
     // 날짜 선택도 사용자의 마지막 활동으로 계산합니다.
     // 내용이 없는 날짜라도 10분 후에는 오늘 날짜로 돌아가도록 만료 시각을 관리합니다.
     vehicleDraftLastActivityAt = Date.now();
-    const currentDateDraftSaved = await saveVehicleDraftNow(requestedDate);
+    const currentDateDraftSaved = await saveVehicleDraftNow(requestedDate, true);
     if (!currentDateDraftSaved && previousDate !== requestedDate) {
       clearRememberedVehicleDraftDate(previousDate);
     }
