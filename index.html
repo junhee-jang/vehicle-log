@@ -3118,15 +3118,6 @@
         window.history.replaceState({ vehicleLogApp: true, screen: resumeScreen }, "", window.location.href);
       }
       renderAppScreen(resumeScreen);
-      // 새로고침 후 차량제원 화면을 복원했다면, 화면 표시뿐 아니라 입력 UI 초기화도 실행합니다.
-      if (resumeScreen === "vehicle-weight") {
-        if (typeof window.vehicleWeightOpen === "function") {
-          window.vehicleWeightOpen();
-        } else {
-          // 외부 스크립트가 아직 로드되지 않은 경우 스크립트 로드 직후 초기화합니다.
-          window.__vehicleWeightPendingOpen = true;
-        }
-      }
       window.scrollTo(0, 0);
       // 실제 화면 복원과 PIN 인증이 끝난 뒤에만 초기 로딩 보호를 해제합니다.
       // 그 전의 뒤로가기는 head의 시작 단계 보호기가 받아 홈 복귀 요청으로 보관합니다.
