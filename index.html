@@ -1605,6 +1605,7 @@
   const vehicleDataState = {
     scheduleSave: () => {},
     loadDate: async () => {},
+    loadDateForDraftRestore: async () => { throw new Error("임시저장 날짜 복원 함수가 아직 준비되지 않았습니다."); },
     saveEvent: async () => {},
     deleteEvent: async () => {},
     loadMonth: async () => {}
@@ -2428,7 +2429,7 @@
     const draft = record.data;
     vehicleDraftRestoreInProgress = true;
     try {
-      if (draft.date && draft.date !== loadedLogDate) await loadCurrentLogForDate(draft.date);
+      if (draft.date && draft.date !== loadedLogDate) await vehicleDataState.loadDateForDraftRestore(draft.date);
       $("date").value = draft.date || loadedLogDate;
       rememberLogDatePreference($("date").value);
       if (draft.log) {
@@ -2485,9 +2486,7 @@
         clearRememberedVehicleDraftDate(draftDate);
         return restoreVehicleDraftIfAvailable();
       }
-      // 재실행 시 오늘 날짜를 먼저 불러왔더라도 유효한 초안이 있으면
-      // 초안이 작성된 날짜의 서버 기록을 먼저 읽고 그 위에 초안을 복원합니다.
-      if (draftDate !== loadedLogDate) await loadCurrentLogForDate(draftDate);
+      // 날짜 조회와 화면 초안 적용은 applyVehicleDraft()에서 한 번에 처리합니다.
       const applied = await applyVehicleDraft(record);
       vehicleDateDebug("임시저장 복원 완료", { draftDate, applied, expiresAt: record.expiresAt || 0 });
       return applied;
@@ -3804,6 +3803,17 @@
         isLoadingVehicleData = false;
       }
     }
+
+    // 임시저장 복원 전용 연결: 일반 날짜 변경 확인창은 띄우지 않고,
+    // 기존 서버 조회 로직을 그대로 사용합니다.
+    vehicleDataState.loadDateForDraftRestore = async date => {
+      if (!date) return;
+      if (date === loadedLogDate) return;
+      await loadCurrentLogForDate(date);
+      if (loadedLogDate !== date) {
+        throw new Error("임시저장 날짜 복원 후 내부 날짜가 일치하지 않습니다.");
+      }
+    };
 
     async function loadMonthData() {
       if (!activeTeamId) {
