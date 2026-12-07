@@ -283,7 +283,9 @@
     });
     const finalRow = document.createElement("tr");
     finalRow.style.fontWeight = "800";
-    ["총 중량", "", "", fmt(data.total)].forEach(value => {
+    const leftSum = data.axles.reduce((sum, item) => sum + (item.left || 0), 0);
+    const rightSum = data.axles.reduce((sum, item) => sum + (item.right || 0), 0);
+    ["TOTAL", fmt(leftSum), fmt(rightSum), fmt(data.total)].forEach(value => {
       const cell = document.createElement("td");
       cell.textContent = value;
       finalRow.appendChild(cell);
@@ -658,8 +660,8 @@
     const width = 840, margin = 24, titleH = 58, metaH = 56, tableHeadH = 76, sectionGap = 24;
     const sectionHeights = source.map(record => {
       const count = Number(record.axle_count || 3);
-      const rowH = (width - tableHeadH) / count;
-      return metaH + tableHeadH + count * rowH + 56 + sectionGap;
+      const rowH = ((width - tableHeadH) / count) * 0.85;
+      return metaH + tableHeadH + (count + 1) * rowH + 56 + sectionGap;
     });
     const height = margin + titleH + sectionHeights.reduce((sum, value) => sum + value, 0) + margin;
     const canvas = document.createElement("canvas");
@@ -671,7 +673,7 @@
     let y = margin + titleH;
     source.forEach(record => {
       const count = Number(record.axle_count || 3), sums = recordTotals(record);
-      const rowH = (width - tableHeadH) / count;
+      const rowH = ((width - tableHeadH) / count) * 0.85;
       const dateText = record.check_date ? record.check_date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, "$1년 $2월 $3일") : "점검일 미입력";
       const metaText = [dateText, count + "축", record.rental_type || "임차", record.vehicle_number || "차량번호 미입력"].join("   ·   ");
       c.fillStyle = "#263342"; c.font = "bold 24px sans-serif"; c.textAlign = "left";
@@ -679,7 +681,7 @@
       y += metaH;
 
       const colWidths = [width * .2, width * .26, width * .26, width * .28];
-      const headers = ["축", "좌측", "우측", "합계"];
+      const headers = ["", "LEFT", "RIGHT", "SUM"];
       let cx = 0;
       headers.forEach((value, i) => {
         c.fillStyle = i === 0 ? "#cbd8d1" : "#dce3e9";
@@ -692,7 +694,7 @@
       y += tableHeadH;
       for (let i = 0; i < count; i++) {
         const item = sums.axles[i] || { left: 0, right: 0, total: 0 };
-        const values = [(i + 1) + "축", fmt(item.left), fmt(item.right), fmt(item.total)];
+        const values = [String(i + 1), fmt(item.left), fmt(item.right), fmt(item.total)];
         cx = 0;
         values.forEach((value, j) => {
           c.fillStyle = j === 0 ? "#dce8e1" : "#fff";
@@ -706,6 +708,20 @@
         });
         y += rowH;
       }
+      // TOTAL 행에는 각 열의 세로 합계를 표시합니다.
+      const leftSum = sums.axles.reduce((sum, item) => sum + (item.left || 0), 0);
+      const rightSum = sums.axles.reduce((sum, item) => sum + (item.right || 0), 0);
+      const totalValues = ["TOTAL", fmt(leftSum), fmt(rightSum), fmt(sums.total)];
+      cx = 0;
+      totalValues.forEach((value, j) => {
+        c.fillStyle = "#dce8e1";
+        c.fillRect(cx, y, colWidths[j], rowH);
+        c.strokeStyle = "#b8c9c0"; c.lineWidth = 2; c.strokeRect(cx, y, colWidths[j], rowH);
+        c.fillStyle = "#17212d"; c.font = "bold 32px sans-serif"; c.textAlign = "center";
+        c.fillText(value, cx + colWidths[j] / 2, y + rowH / 2 + 11);
+        cx += colWidths[j];
+      });
+      y += rowH;
       // 총 중량 행은 위쪽 표와 동일하게 캔버스 전체 폭을 사용해 좌우 끝을 맞춥니다.
       c.fillStyle = "#e1ece7"; c.fillRect(0, y, width, 56);
       c.strokeStyle = "#b8c9c0"; c.lineWidth = 2; c.strokeRect(0, y, width, 56);
