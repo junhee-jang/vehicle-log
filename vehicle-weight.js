@@ -72,15 +72,17 @@
     armWeightDraftExpiry(weightDraftLastActivityAt + WEIGHT_DRAFT_TTL);
     await saveWeightDraftNow();
   }
-  async function restoreWeightDraft() {
-    const key = weightDraftKey();
-    if (!key || !window.vehicleDraftStore) return false;
-    const record = await window.vehicleDraftStore.get(key);
+  async function restoreWeightDraft(record = null, options = {}) {
+    if (!record) {
+      const key = weightDraftKey();
+      if (!key || !window.vehicleDraftStore) return false;
+      record = await window.vehicleDraftStore.get(key);
+    }
     if (!record?.data) return false;
     const draft = record.data;
     checkDate.value = draft.checkDate || today();
     axleCount.value = draft.axleCount === "5" ? "5" : "3";
-    await fillVehicleSelects();
+    if (!options.vehicleSelectsReady) await fillVehicleSelects();
     if (draft.vehicleNumber && [...vehicleSelect.options].some(option => option.value === draft.vehicleNumber)) {
       vehicleSelect.value = draft.vehicleNumber;
     }
@@ -924,34 +926,45 @@
     if (!page.hidden && !inputPanel.hidden) renderInput();
   });
 
-  window.vehicleWeightOpen = async () => {
-    // 화면 골격은 인증/팀 데이터 로딩 여부와 무관하게 먼저 그립니다.
-    // 기존에는 아래 가드가 먼저 실행되어 새로고침 직후 날짜와 타이어 버튼이 빈 채로 남을 수 있었습니다.
-    // 차량제원등록 화면을 열 때마다 오늘 날짜를 기본으로 지정합니다.
-    // 오늘 날짜에 기존 기록이 있으면 loadInputRecord()가 그대로 불러옵니다.
-    const draftRecord = await (async () => {
-      const key = weightDraftKey();
-      return key && window.vehicleDraftStore ? window.vehicleDraftStore.get(key) : null;
-    })();
-    checkDate.value = draftRecord?.data?.checkDate || today();
+  let vehicleWeightOpenPromise = null;
+  window.vehicleWeightOpen = () => {
+    // 팀/인증 데이터가 준비되기 전의 조기 호출은 화면 입력값을 초기화하지 않고 대기합니다.
     if (!ctx.teamId || !ctx.client) {
-      wheels = {};
-      renderInput();
       $("weightSaveStatus").textContent = "차량 데이터 로딩 중입니다. 잠시 후 다시 열어 주세요.";
-      return;
+      return Promise.resolve();
     }
-    await fillVehicleSelects();
-    if (!vehicleSelect.value) setDefaultPlate();
-    initYearOptions();
+    // 인증 복원과 화면 복귀에서 동시에 호출되더라도 초기화·복원은 한 번만 수행합니다.
+    if (vehicleWeightOpenPromise) return vehicleWeightOpenPromise;
+    vehicleWeightOpenPromise = (async () => {
+      inputPanel.inert = true;
+      try {
+        const key = weightDraftKey();
+        const draftRecord = key && window.vehicleDraftStore
+          ? await window.vehicleDraftStore.get(key)
+          : null;
 
-    wheels = {};
-    renderInput();
-    await loadInputRecord();
-    if (draftRecord?.data) {
-      try { await restoreWeightDraft(); }
-      catch (error) { console.warn("차량제원 임시 자료 복원 실패", error); }
-    }
-    await refreshRecords();
+        checkDate.value = draftRecord?.data?.checkDate || today();
+        await fillVehicleSelects();
+        if (!vehicleSelect.value) setDefaultPlate();
+        initYearOptions();
+
+        // 서버 기록을 먼저 읽고, 존재하는 경우에도 마지막 미저장 입력을 우선 복원합니다.
+        // 임시저장은 위에서 읽은 동일한 레코드를 사용해 중복 조회/복원 경쟁을 방지합니다.
+        wheels = {};
+        renderInput();
+        await loadInputRecord();
+        if (draftRecord?.data) {
+          try { await restoreWeightDraft(draftRecord, { vehicleSelectsReady: true }); }
+          catch (error) { console.warn("차량제원 임시 자료 복원 실패", error); }
+        }
+        await refreshRecords();
+      } finally {
+        inputPanel.inert = false;
+      }
+    })().finally(() => {
+      vehicleWeightOpenPromise = null;
+    });
+    return vehicleWeightOpenPromise;
   };
 
   // 인증 완료 후 차량제원 화면이 새로고침으로 복원된 경우 초기화를 이어서 실행합니다.
