@@ -2472,7 +2472,7 @@
     }
   }
   async function restoreVehicleDraftAfterReload(today = localDateString(new Date())) {
-    vehicleDateDebug("임시저장 복원 시작", { today });
+    vehicleDateDebug("임시저장 복원 시작", { today, loadedLogDate });
     const pointerKey = vehicleDraftActiveDateStorageKey();
     if (!pointerKey || !window.vehicleDraftStore) return false;
     let draftDate = "";
@@ -2631,12 +2631,30 @@
     if (!key || !date) return;
     try { localStorage.setItem(key, JSON.stringify({ date, activeDay: localDateString(new Date()) })); } catch (_) {}
   }
-  function getInitialLogDate() {
-    // 앱을 새로 실행할 때는 오늘 날짜로 시작합니다.
-    // 10분 이내의 유효한 임시저장이 있을 때만 restoreVehicleDraftAfterReload()가
-    // 임시저장에 기록된 운행일자를 복원합니다.
+  async function getInitialLogDate() {
+    // 초기 서버 조회 전에 유효한 임시저장 날짜를 확인해 불필요한 오늘 날짜 조회를 막습니다.
     const today = localDateString(new Date());
+    const pointerKey = vehicleDraftActiveDateStorageKey();
+    if (pointerKey && window.vehicleDraftStore) {
+      let draftDate = "";
+      try { draftDate = localStorage.getItem(pointerKey) || ""; } catch (_) {}
+      if (draftDate) {
+        try {
+          const key = vehicleDraftStorageKey(draftDate);
+          const record = key ? await window.vehicleDraftStore.get(key) : null;
+          if (record?.data && record.data.date === draftDate && Number(record.expiresAt) > Date.now()) {
+            rememberLogDatePreference(draftDate);
+            vehicleDateDebug("초기 로딩 날짜를 임시저장 날짜로 선택", { today, draftDate, expiresAt: record.expiresAt });
+            return draftDate;
+          }
+        } catch (error) {
+          vehicleDateDebug("초기 임시저장 날짜 확인 오류", { draftDate, error: error?.message || String(error) });
+        }
+        clearRememberedVehicleDraftDate(draftDate);
+      }
+    }
     rememberLogDatePreference(today);
+    vehicleDateDebug("초기 로딩 날짜를 오늘로 선택", { today });
     return today;
   }
   $("date").addEventListener("change", async () => {
@@ -3435,11 +3453,18 @@
         await loadVehicles(representativeVehicleNumber, representativeVehicleId);
         localStorage.setItem("vehicleLogSelectedVehicle:" + activeTeamId, selectedVehicleNumber);
         initStage = "운행 날짜 초기화";
-        loadedLogDate = getInitialLogDate();
+        const today = localDateString(new Date());
+        loadedLogDate = await getInitialLogDate();
         $("date").value = loadedLogDate;
         initStage = "운행기록 조회";
         await loadCurrentLogForDate(loadedLogDate);
-        await restoreVehicleDraftAfterReload(loadedLogDate);
+        const restoredInitialDraft = await restoreVehicleDraftAfterReload(today);
+        // 초기 확인 이후 임시자료가 만료되거나 복원되지 않은 경우에만 오늘 날짜로 돌아갑니다.
+        if (!restoredInitialDraft && loadedLogDate !== today) {
+          vehicleDateDebug("초기 임시저장 복원 실패로 오늘 날짜 조회", { today, loadedLogDate });
+          await loadCurrentLogForDate(today);
+          rememberLogDatePreference(today);
+        }
         setVehicleLogReady(true);
         if (vehicleDraftExpiryPending) await expireVehicleDraft();
         initStage = "월별 자료 조회";
