@@ -1505,8 +1505,13 @@
     <input class="inspection-file-input" id="inspectionPlanFile" type="file" accept=".xlsx,.xlsm,.xls">
   </div>
   <p class="inspection-status" id="inspectionPlanStatus" role="status" aria-live="polite"></p>
-  <nav class="inspection-tabs" id="inspectionPlanTabs" aria-label="점검계획표 시트"></nav>
   <div class="inspection-sheet-shell" id="inspectionPlanSheet"><div class="inspection-sheet-placeholder">엑셀 파일을 업로드하면 원본 시트가 여기에 표시됩니다.</div></div>
+  <div class="inspection-sheet-navigation" aria-label="엑셀 시트 이동">
+    <button type="button" id="inspectionPlanFirst" aria-label="첫 번째 시트">|&lt;</button>
+    <button type="button" id="inspectionPlanPrevious" aria-label="이전 시트">&lt;</button>
+    <nav class="inspection-tabs" id="inspectionPlanTabs" aria-label="점검계획표 시트"></nav>
+    <button type="button" id="inspectionPlanNext" aria-label="다음 시트">&gt;</button>
+  </div>
 </section>
 <dialog class="weight-dialog" id="inspectionPlanReplaceDialog">
   <div class="weight-dialog-inner">
