@@ -5,9 +5,6 @@
 .inspection-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.inspection-actions button{min-height:40px;padding:8px 13px;border:1px solid #465365;border-radius:9px;background:#29313d;color:#edf4fa;font-size:12px;font-weight:750}
 .inspection-actions .inspection-upload{background:#304b47;border-color:#52796f}
 .inspection-status{margin:8px 0 12px;color:#aeb9c7;font-size:12px;line-height:1.5}
-.inspection-tabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;padding-bottom:3px}
-.inspection-tabs button{flex:0 0 auto;min-height:38px;padding:7px 15px;border:1px solid #3a4655;border-radius:9px;background:#202833;color:#aeb9c7;font-size:12px;font-weight:750}
-.inspection-tabs button.active{border-color:#6d9b91;background:#293b3a;color:#d9f5ec}
 .inspection-sheet-shell{overflow:auto;max-height:calc(100vh - 255px);min-height:240px;border:1px solid #46515e;border-radius:10px;background:#fff;-webkit-overflow-scrolling:touch}
 .inspection-sheet-placeholder{display:flex;min-height:240px;align-items:center;justify-content:center;padding:25px;color:#77818e;text-align:center;font-size:13px}
 .inspection-sheet-table{border-collapse:collapse;table-layout:fixed;background:#fff;color:#111;font-family:Arial,sans-serif;font-size:11px}
@@ -56,9 +53,6 @@
 @media(max-width:560px){.inspection-calendar-title{font-size:14px}.inspection-calendar-table tbody tr{height:39px}.inspection-event{font-size:7px;min-height:24px}}
 
 /* 점검계획표: 원본 엑셀의 날짜 셀 색상만 휴무일로 반영 */
-.inspection-tabs{display:flex;gap:0;overflow-x:auto;margin:0;padding:0;min-width:0;flex:1 1 auto}
-.inspection-tabs button{flex:0 0 auto;min-height:35px;padding:6px 15px;border:1px solid #b8c0c8;border-bottom:0;border-radius:7px 7px 0 0;background:#e8ebef;color:#374151;font-size:12px;font-weight:700}
-.inspection-tabs button.active{position:relative;z-index:1;background:#fff;color:#17212b;border-color:#8b949e}
 .inspection-sheet-navigation{display:flex;align-items:flex-end;gap:4px;margin-top:0;padding:6px 7px 0;border:1px solid #46515e;border-top:0;border-radius:0 0 9px 9px;background:#f1f3f5;overflow:hidden}
 .inspection-sheet-navigation>button{flex:0 0 34px;width:34px;min-height:34px;padding:4px;border:1px solid #b8c0c8;border-radius:5px 5px 0 0;background:#e3e7eb;color:#364152;font-size:12px;font-weight:800}
 .inspection-sheet-navigation>button:disabled{opacity:.35}
@@ -72,12 +66,10 @@
 .inspection-calendar-table .inspection-row-label{background:#fff!important;font-size:10px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
 .inspection-calendar-table .inspection-branch-label{background:#fff!important;font-weight:800;vertical-align:middle;text-align:center}
 .inspection-calendar-table .inspection-calendar-cell{background:#fff;padding:1px}
-.inspection-calendar-table .inspection-technical-row>*{background:#fff0a8!important}
 .inspection-event{display:block;min-height:28px;width:100%;height:100%;padding:0;font-size:8px;line-height:1.15;white-space:pre-line;overflow-wrap:anywhere;word-break:break-all;color:#17212b;background:transparent!important;border:0!important;border-radius:0!important;font-weight:600}
 .inspection-event-half,.inspection-event-quarter,.inspection-event-halfmonth,.inspection-event-deviation{background:transparent!important;border:0!important;border-radius:0!important}
 .inspection-calendar-legend b{background:transparent!important;border-radius:0!important}
 .inspection-calendar-legend .inspection-legend-box{border:1px solid #263544}
-@media(max-width:560px){.inspection-calendar-heading{align-items:flex-start;flex-direction:column;gap:4px}.inspection-calendar-heading-title{width:100%;font-size:14px}.inspection-calendar-legend{justify-content:flex-end;width:100%;font-size:8px;gap:5px}.inspection-tabs button{padding:6px 10px;font-size:11px}.inspection-sheet-navigation>button{flex-basis:30px;width:30px}.inspection-event{font-size:7px;min-height:24px}}
 
 /* 엑셀 시트 탭은 달력 자체의 맨 아래에 배치 */
 .inspection-sheet-shell{height:auto!important;max-height:calc(100dvh - 245px)!important;min-height:0!important;overflow:auto;overscroll-behavior:contain}
@@ -91,7 +83,6 @@
 .inspection-calendar-legend span{display:inline-flex;align-items:center;gap:2px}
 .inspection-calendar-table .inspection-technical-cell{background:#ffd84d!important}
 .inspection-calendar-table .inspection-technical-cell .inspection-event{font-weight:800;color:#302500}
-.inspection-calendar-table .inspection-technical-row>*{background:inherit!important}
 @media(max-width:560px){
  .inspection-sheet-shell{max-height:calc(100dvh - 220px)!important;min-height:0!important}
  .inspection-sheet-navigation{display:flex!important;gap:2px;padding:5px 4px 0;margin-top:4px}
