@@ -120,7 +120,7 @@
     const merged = new Map();
     const covered = new Set();
     sheet.model.merges?.forEach(range => {
-      const match = range.match(/([A-Z]+)(\\d+):([A-Z]+)(\\d+)/);
+      const match = range.match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);
       if (!match) return;
       const colNum = lettersToNumber(match[1]), rowNum = Number(match[2]);
       const endCol = lettersToNumber(match[3]), endRow = Number(match[4]);
