@@ -105,3 +105,20 @@
  .inspection-sheet-navigation #inspectionPlanSheetTabs button{padding:5px 8px;min-height:32px;font-size:10px}
  .inspection-calendar-table .inspection-day-head,.inspection-calendar-table .inspection-calendar-cell{min-width:58px}
 }
+
+/* 엑셀 원본에 맞춘 좁은 항목 열과 날짜 열 */
+.inspection-calendar-table .inspection-day-head,
+.inspection-calendar-table .inspection-calendar-cell{min-width:32px;width:32px}
+.inspection-calendar-table .inspection-row-label{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+.inspection-calendar-table .inspection-branch-label{min-width:34px}
+.inspection-sheet-navigation{justify-content:flex-start!important;flex-wrap:nowrap}
+.inspection-sheet-navigation>button{flex:0 0 25px!important;width:25px!important;min-width:25px!important;padding:2px!important}
+.inspection-sheet-navigation #inspectionPlanSheetTabs{display:flex;flex:0 0 auto;min-width:0;max-width:none;overflow:visible;white-space:nowrap;gap:0}
+.inspection-sheet-navigation #inspectionPlanSheetTabs button{flex:0 0 auto;width:auto;min-width:0;padding:5px 8px;white-space:nowrap}
+@media(max-width:560px){
+ .inspection-calendar-table .inspection-day-head,
+ .inspection-calendar-table .inspection-calendar-cell{min-width:32px;width:32px}
+ .inspection-sheet-navigation{gap:2px}
+ .inspection-sheet-navigation>button{flex-basis:22px!important;width:22px!important;min-width:22px!important;font-size:10px}
+ .inspection-sheet-navigation #inspectionPlanSheetTabs button{padding:5px 6px;font-size:10px}
+}
