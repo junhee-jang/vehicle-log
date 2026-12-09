@@ -16,3 +16,12 @@
 .inspection-file-input{display:none}
 .inspection-back{width:auto;min-height:38px;padding:8px 12px}
 @media(max-width:560px){.inspection-header{flex-wrap:wrap;padding:12px 11px;gap:8px}.inspection-header h1{font-size:17px}.inspection-header p{font-size:10px}.inspection-back{min-height:34px;padding:6px 9px;font-size:11px}.inspection-actions button{flex:1}.inspection-sheet-shell{max-height:calc(100vh - 285px)}}
+
+.inspection-sheet-shell{height:calc(100vh - 255px);max-height:none;min-height:220px;overflow:auto;overscroll-behavior:contain}
+.inspection-sheet-stage{position:relative;transform-origin:top left}
+.inspection-sheet-table{transform-origin:top left;will-change:transform}
+.inspection-zoom-controls{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin:0 0 7px}
+.inspection-zoom-controls button{min-width:38px;min-height:34px;padding:5px 10px;border:1px solid #465365;border-radius:8px;background:#29313d;color:#edf4fa;font-weight:700}
+.inspection-zoom-controls button:first-child{margin-right:auto}
+.inspection-zoom-label{min-width:46px;text-align:center;color:#aeb9c7;font-size:12px;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.inspection-sheet-shell{height:calc(100vh - 285px);max-height:none;min-height:200px}}
