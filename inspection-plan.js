@@ -41,7 +41,7 @@
   let selectedSheet = "";
   let pendingFile = null;
   let excelJsPromise = null;
-  let renderedTable = null, tableStage = null, fitScale = 1, viewScale = 1, zoomLabel = null;
+  let renderedTable = null, tableStage = null, fitScale = 1, viewScale = 1, zoomLabel = null, scaleInitialized = false;
 
   function loadExcelJS() {
     if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
@@ -130,7 +130,7 @@
     const w = renderedTable.offsetWidth || renderedTable.scrollWidth || 1;
     const h = renderedTable.offsetHeight || renderedTable.scrollHeight || 1;
     fitScale = Math.min(1, Math.max(1, sheetHost.clientHeight - 2) / h);
-    viewScale = fitScale;
+    if (!scaleInitialized) { viewScale = fitScale; scaleInitialized = true; }
     applyTableScale();
   }
   function cellText(cell) {
@@ -171,9 +171,9 @@
     const table=document.createElement("table");
     table.className="inspection-calendar-table";
     const colgroup=document.createElement("colgroup");
-    const leftWidths=isAll?[34,48,44]:[48,44];
+    const leftWidths=isAll?[33,43,40]:[43,40];
     leftWidths.forEach(w=>{const col=document.createElement("col");col.style.width=w+"px";colgroup.appendChild(col);});
-    dateColumns.forEach(({col:sourceCol})=>{const col=document.createElement("col");col.style.width="32px";colgroup.appendChild(col);});
+    dateColumns.forEach(({col:sourceCol})=>{const col=document.createElement("col");col.style.width="30px";colgroup.appendChild(col);});
     table.appendChild(colgroup);
     const isOffDay = cell => {
       const fill = cell && cell.fill;
@@ -219,11 +219,7 @@
         const td=document.createElement("td");
         td.className="inspection-calendar-cell";
         const value=cellText(row.getCell(col));
-        const specialThreeCell=/이동식\s*축중기|기술\s*직무\s*교육/.test(value);
-        if(specialThreeCell){
-          td.colSpan=Math.min(3,dateColumns.length-dayIndex);
-          if(dateColumns.slice(dayIndex,dayIndex+3).some(item=>offDays.has(item.day)))td.classList.add("inspection-offday-shade");
-        }else if(offDays.has(day))td.classList.add("inspection-offday-shade");
+        if(offDays.has(day))td.classList.add('inspection-offday-shade');
         if(value){
           const chip=document.createElement("div");
           const kind=scheduleKind(value);
@@ -233,10 +229,11 @@
             .replace(/^(입\d+)\s+(사무실)$/, "$1\n$2");
           chip.title=day+"일 · "+value.replace(/\n/g," / ");
           if(/기술\s*직무\s*교육/.test(value))td.classList.add("inspection-technical-cell");
+          if(isAll && r>=6 && r<=12 && /사무실/.test(value))td.classList.add("inspection-office-half-border");
           td.appendChild(chip);
         }
         tr.appendChild(td);
-        if(specialThreeCell)dayIndex+=2;
+
       }
       tbody.appendChild(tr);
     }
