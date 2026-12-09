@@ -108,62 +108,113 @@
     viewScale = fitScale;
     applyTableScale();
   }
+  function cellText(cell) {
+    if (!cell || cell.value == null) return "";
+    if (typeof cell.value === "object" && Array.isArray(cell.value.richText)) return cell.value.richText.map(x=>x.text||"").join("");
+    if (typeof cell.value === "object" && cell.value.result != null) return String(cell.value.result);
+    return String(cell.text || cell.value || "").trim();
+  }
+  function scheduleKind(value) {
+    const v=String(value||"");
+    if (/□|半기/.test(v)) return "half";
+    if (/[<>]/.test(v) || /분기/.test(v)) return "quarter";
+    if (/[()]/.test(v) && !/편/.test(v) || /반월/.test(v)) return "halfmonth";
+    if (/편/.test(v)) return "deviation";
+    return "monthly";
+  }
   function renderSheet(name) {
-    selectedSheet = name;
-    const sheet = workbook.getWorksheet(name);
-    if (!sheet) return;
-    [...tabs.querySelectorAll("button")].forEach(button => {
-      const active = button.dataset.sheetName === name;
-      button.classList.toggle("active", active);
-      button.setAttribute("aria-pressed", String(active));
+    selectedSheet=name;
+    const sheet=workbook.getWorksheet(name);
+    if(!sheet)return;
+    [...tabs.querySelectorAll("button")].forEach(button=>{
+      const active=button.dataset.sheetName===name;
+      button.classList.toggle("active",active);
+      button.setAttribute("aria-pressed",String(active));
     });
-    const merged = new Map();
-    const covered = new Set();
-    sheet.model.merges?.forEach(range => {
-      const match = range.match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);
-      if (!match) return;
-      const colNum = lettersToNumber(match[1]), rowNum = Number(match[2]);
-      const endCol = lettersToNumber(match[3]), endRow = Number(match[4]);
-      merged.set(rowNum + ":" + colNum, {rowSpan:endRow-rowNum+1,colSpan:endCol-colNum+1});
-      for(let r=rowNum;r<=endRow;r++) for(let c=colNum;c<=endCol;c++) if(r!==rowNum||c!==colNum) covered.add(r+":"+c);
-    });
-    const maxRow = Math.max(sheet.rowCount, 1);
-    const maxCol = Math.max(sheet.columnCount, 1);
-    const table = document.createElement("table");
-    table.className = "inspection-sheet-table";
-    const colgroup = document.createElement("colgroup");
-    for(let c=1;c<=maxCol;c++){
-      const col=document.createElement("col");
-      const width=sheet.getColumn(c).width;
-      col.style.width=(width ? Math.max(18,width*7) : 64)+"px";
-      colgroup.appendChild(col);
+    const isAll = name === "전체";
+    const titleCell=sheet.getCell("B2");
+    const titleText=cellText(titleCell) || cellText(workbook.getWorksheet("전체")?.getCell("B2")) || (workbookName||"점검계획표");
+    const headerRow=sheet.getRow(5);
+    const dateColumns=[];
+    for(let col=1;col<=sheet.columnCount;col++){
+      const n=Number(cellText(headerRow.getCell(col)));
+      if(Number.isInteger(n)&&n>=1&&n<=31) dateColumns.push({day:n,col});
     }
+    const leftColumns=isAll?["B","C","D"]:["B","C"];
+    const labels=isAll?["지사","영업소","설비"]:["영업소","설비"];
+    const table=document.createElement("table");
+    table.className="inspection-calendar-table";
+    const colgroup=document.createElement("colgroup");
+    const leftWidths=isAll?[58,64,48]:[72,52];
+    leftWidths.forEach(w=>{const col=document.createElement("col");col.style.width=w+"px";colgroup.appendChild(col);});
+    dateColumns.forEach(()=>{const col=document.createElement("col");col.style.width="24px";colgroup.appendChild(col);});
     table.appendChild(colgroup);
+    const caption=document.createElement("caption");
+    caption.className="inspection-calendar-title";
+    caption.textContent=titleText;
+    table.appendChild(caption);
+    const thead=document.createElement("thead");
+    const hr=document.createElement("tr");
+    labels.forEach(label=>{const th=document.createElement("th");th.textContent=label;th.className="inspection-fixed-head";hr.appendChild(th);});
+    dateColumns.forEach(({day})=>{const th=document.createElement("th");th.textContent=day;th.className="inspection-day-head";if(day%7===0||day%7===1)th.classList.add("inspection-week-shade");hr.appendChild(th);});
+    thead.appendChild(hr);table.appendChild(thead);
     const tbody=document.createElement("tbody");
-    for(let r=1;r<=maxRow;r++){
-      const row=sheet.getRow(r), tr=document.createElement("tr");
-      if(row.height) tr.style.height=Math.max(12,row.height*96/72)+"px";
-      for(let c=1;c<=maxCol;c++){
-        if(covered.has(r+":"+c)) continue;
-        const cell=row.getCell(c), td=document.createElement("td");
-        const span=merged.get(r+":"+c);
-        if(span){td.rowSpan=span.rowSpan;td.colSpan=span.colSpan;}
-        td.style.cssText=cellCss(cell);
-        if(cell.numFmt && cell.value instanceof Date) td.textContent=cell.text;
-        else td.textContent=cell.text || "";
-        if(cell.note) td.title=String(cell.note);
-        tr.appendChild(td);
+    const merges=(sheet.model.merges||[]).map(x=>{const m=x.match(/([A-Z]+)(\\d+):([A-Z]+)(\\d+)/);return m?{start:Number(m[2]),end:Number(m[4]),col:m[1]}:null;}).filter(Boolean);
+    let currentBranch="";
+    const firstDataRow=6;
+    for(let r=firstDataRow;r<=sheet.rowCount;r++){
+      const row=sheet.getRow(r);
+      const labelValues=leftColumns.map(c=>cellText(row.getCell(c)));
+      const hasSchedule=dateColumns.some(({col})=>cellText(row.getCell(col)));
+      if(!labelValues.some(Boolean)&&!hasSchedule)continue;
+      if(isAll){
+        const branchValue=labelValues[0];
+        if(branchValue) currentBranch=branchValue;
+        labelValues[0]=currentBranch;
       }
+      if(!labelValues.some(Boolean)&&!hasSchedule)continue;
+      const tr=document.createElement("tr");
+      const isSpecial=/이동식축중기|기술직무교육/.test(labelValues.join(" "));
+      if(isSpecial)tr.classList.add("inspection-special-row");
+      if(isAll&&labelValues[0]&&r>firstDataRow&&merges.some(m=>m.col==="B"&&m.start===r))tr.classList.add("inspection-branch-start");
+      labelValues.forEach((value,i)=>{
+        const td=document.createElement("th");
+        td.className="inspection-row-label"+(i===0?" inspection-branch-label":"");
+        td.textContent=value;
+        if(i===0&&isAll&&!value)td.classList.add("inspection-branch-empty");
+        tr.appendChild(td);
+      });
+      dateColumns.forEach(({day,col})=>{
+        const td=document.createElement("td");
+        td.className="inspection-calendar-cell";
+        if(day%7===0||day%7===1)td.classList.add("inspection-week-shade");
+        const value=cellText(row.getCell(col));
+        if(value){
+          const chip=document.createElement("div");
+          const kind=scheduleKind(value);
+          chip.className="inspection-event inspection-event-"+kind;
+          chip.textContent=value;
+          chip.title=day+"일 · "+value.replace(/\\n/g," / ");
+          td.appendChild(chip);
+        }
+        tr.appendChild(td);
+      });
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);
-    tableStage = document.createElement("div");
-    tableStage.className = "inspection-sheet-stage";
-    tableStage.appendChild(table);
+    const legend=document.createElement("div");
+    legend.className="inspection-calendar-legend";
+    legend.innerHTML='<span><b class="inspection-legend-box">□</b> 반기</span><span><b class="inspection-legend-quarter">&lt;&gt;</b> 분기</span><span><b class="inspection-legend-month">()</b> 반월</span><span><b>(편)</b> 편차</span><span>그 외 월간</span>';
+    const wrap=document.createElement("div");
+    wrap.className="inspection-calendar-wrap";
+    wrap.append(table,legend);
+    tableStage=document.createElement("div");
+    tableStage.className="inspection-sheet-stage";
+    tableStage.appendChild(wrap);
     sheetHost.replaceChildren(tableStage);
-    renderedTable = table;
+    renderedTable=wrap;
     ensureZoomControls();
-    sheetHost.scrollTop = 0; sheetHost.scrollLeft = 0;
+    sheetHost.scrollTop=0;sheetHost.scrollLeft=0;
     requestAnimationFrame(fitTableToScreen);
   }
   function lettersToNumber(letters){let n=0;for(const ch of letters)n=n*26+ch.charCodeAt(0)-64;return n;}
