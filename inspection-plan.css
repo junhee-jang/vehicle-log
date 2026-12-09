@@ -87,7 +87,7 @@
  .inspection-sheet-shell{max-height:calc(100dvh - 220px)!important;min-height:0!important}
  .inspection-sheet-navigation{display:flex!important;gap:2px;padding:5px 4px 0;margin-top:4px}
  .inspection-sheet-navigation>button{flex-basis:27px;width:27px;min-height:32px;font-size:11px}
- .inspection-sheet-tabs button{padding:5px 8px;min-height:32px;font-size:10px}
+ #inspectionPlanSheetTabs button{padding:5px 8px;min-height:32px;font-size:10px}
  .inspection-calendar-legend{justify-content:flex-end;gap:5px;font-size:8px}
 }
 
