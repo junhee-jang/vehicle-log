@@ -5,10 +5,23 @@
   const fileInput = $("inspectionPlanFile");
   const status = $("inspectionPlanStatus");
   const sheetHost = $("inspectionPlanSheet");
-  const tabs = $("inspectionPlanTabs");
-  const firstSheetButton = $("inspectionPlanFirst");
-  const previousSheetButton = $("inspectionPlanPrevious");
-  const nextSheetButton = $("inspectionPlanNext");
+  const navigation = document.createElement("div");
+  navigation.className = "inspection-sheet-navigation";
+  navigation.setAttribute("aria-label", "엑셀 시트 이동");
+  const makeSheetNavButton = (id, label, aria) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.id = id; button.textContent = label;
+    button.setAttribute("aria-label", aria);
+    return button;
+  };
+  const firstSheetButton = makeSheetNavButton("inspectionPlanFirst", "|<", "첫 번째 시트");
+  const previousSheetButton = makeSheetNavButton("inspectionPlanPrevious", "<", "이전 시트");
+  const tabs = document.createElement("nav");
+  tabs.id = "inspectionPlanSheetTabs";
+  tabs.className = "inspection-sheet-tabs";
+  tabs.setAttribute("aria-label", "점검계획표 시트");
+  const nextSheetButton = makeSheetNavButton("inspectionPlanNext", ">", "다음 시트");
+  navigation.append(firstSheetButton, previousSheetButton, tabs, nextSheetButton);
   const sheetNames = () => workbook ? workbook.worksheets.map(sheet => sheet.name) : [];
   function updateSheetNavigation() {
     const names = sheetNames(), index = names.indexOf(selectedSheet);
@@ -180,8 +193,6 @@
       const hasSchedule=dateColumns.some(({col})=>cellText(row.getCell(col)));
       if(!labelValues.some(Boolean)&&!hasSchedule)continue;
       const tr=document.createElement("tr");
-      const technicalRow=/기술직무교육/.test(labelValues.join(" "));
-      if(technicalRow)tr.classList.add("inspection-technical-row");
       const branchMerge=isAll?merges.find(m=>m.col==="B"&&m.start===r):null;
       labelValues.forEach((value,i)=>{
         if(isAll&&i===0){
@@ -210,6 +221,7 @@
           chip.className="inspection-event inspection-event-"+kind;
           chip.textContent=value.replace(/^(입)(\d+\(편\))$/, "$1\n$2");
           chip.title=day+"일 · "+value.replace(/\n/g," / ");
+          if(/기술\s*직무\s*교육/.test(value)) td.classList.add("inspection-technical-cell");
           td.appendChild(chip);
         }
         tr.appendChild(td);
@@ -224,11 +236,11 @@
     headingTitle.textContent=titleText;
     const legend=document.createElement("div");
     legend.className="inspection-calendar-legend";
-    legend.innerHTML='<span><b class="inspection-legend-box">□</b> 반기점검</span><span><b class="inspection-legend-quarter">&lt;&gt;</b> 분기점검</span><span><b class="inspection-legend-month">()</b> 반월점검</span><span><b>(편)</b> 편차점검</span><span>그 외 월간점검</span>';
+    legend.innerHTML='<span>□:반기점검</span><span>&lt;&gt;:분기점검</span><span>():반월점검</span><span>(편):편차점검</span><span>나머지는 월점검</span>';
     heading.append(headingTitle,legend);
     const wrap=document.createElement("div");
     wrap.className="inspection-calendar-wrap";
-    wrap.append(heading,table);
+    wrap.append(heading,table,navigation);
     tableStage=document.createElement("div");
     tableStage.className="inspection-sheet-stage";
     tableStage.appendChild(wrap);
