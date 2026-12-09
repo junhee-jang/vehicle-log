@@ -6,6 +6,16 @@
   const status = $("inspectionPlanStatus");
   const sheetHost = $("inspectionPlanSheet");
   const tabs = $("inspectionPlanTabs");
+  const firstSheetButton = $("inspectionPlanFirst");
+  const previousSheetButton = $("inspectionPlanPrevious");
+  const nextSheetButton = $("inspectionPlanNext");
+  const sheetNames = () => workbook ? workbook.worksheets.map(sheet => sheet.name) : [];
+  function updateSheetNavigation() {
+    const names = sheetNames(), index = names.indexOf(selectedSheet);
+    if (firstSheetButton) firstSheetButton.disabled = index <= 0;
+    if (previousSheetButton) previousSheetButton.disabled = index <= 0;
+    if (nextSheetButton) nextSheetButton.disabled = index < 0 || index >= names.length - 1;
+  }
   const uploadButton = $("inspectionPlanUpload");
   const backButton = $("inspectionPlanBack");
   const replaceDialog = $("inspectionPlanReplaceDialog");
@@ -131,6 +141,7 @@
       button.classList.toggle("active",active);
       button.setAttribute("aria-pressed",String(active));
     });
+    updateSheetNavigation();
     const isAll = name === "전체";
     const titleCell=sheet.getCell("B2");
     const titleText=cellText(titleCell) || cellText(workbook.getWorksheet("전체")?.getCell("B2")) || (workbookName||"점검계획표");
@@ -153,47 +164,55 @@
     caption.className="inspection-calendar-title";
     caption.textContent=titleText;
     table.appendChild(caption);
+    const isOffDay = cell => {
+      const fill = cell && cell.fill;
+      return !!(fill && fill.type === "pattern" && fill.pattern !== "none" && fill.fgColor &&
+        (fill.fgColor.theme != null || fill.fgColor.argb || fill.fgColor.rgb || fill.fgColor.indexed != null));
+    };
+    const offDays = new Set(dateColumns.filter(({col}) => isOffDay(headerRow.getCell(col))).map(({day}) => day));
     const thead=document.createElement("thead");
     const hr=document.createElement("tr");
     labels.forEach(label=>{const th=document.createElement("th");th.textContent=label;th.className="inspection-fixed-head";hr.appendChild(th);});
-    dateColumns.forEach(({day})=>{const th=document.createElement("th");th.textContent=day;th.className="inspection-day-head";if(day%7===0||day%7===1)th.classList.add("inspection-week-shade");hr.appendChild(th);});
+    dateColumns.forEach(({day})=>{const th=document.createElement("th");th.textContent=day;th.className="inspection-day-head";if(offDays.has(day))th.classList.add("inspection-offday-shade");hr.appendChild(th);});
     thead.appendChild(hr);table.appendChild(thead);
     const tbody=document.createElement("tbody");
-    const merges=(sheet.model.merges||[]).map(x=>{const m=x.match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);return m?{start:Number(m[2]),end:Number(m[4]),col:m[1]}:null;}).filter(Boolean);
-    let currentBranch="";
+    const merges=(sheet.model.merges||[]).map(x=>{const m=x.match(/([A-Z]+)(\\d+):([A-Z]+)(\\d+)/);return m?{start:Number(m[2]),end:Number(m[4]),col:m[1]}:null;}).filter(Boolean);
     const firstDataRow=6;
     for(let r=firstDataRow;r<=sheet.rowCount;r++){
       const row=sheet.getRow(r);
       const labelValues=leftColumns.map(c=>cellText(row.getCell(c)));
       const hasSchedule=dateColumns.some(({col})=>cellText(row.getCell(col)));
       if(!labelValues.some(Boolean)&&!hasSchedule)continue;
-      if(isAll){
-        const branchValue=labelValues[0];
-        if(branchValue) currentBranch=branchValue;
-        labelValues[0]=currentBranch;
-      }
-      if(!labelValues.some(Boolean)&&!hasSchedule)continue;
       const tr=document.createElement("tr");
-      const isSpecial=/이동식축중기|기술직무교육/.test(labelValues.join(" "));
-      if(isSpecial)tr.classList.add("inspection-special-row");
-      if(isAll&&labelValues[0]&&r>firstDataRow&&merges.some(m=>m.col==="B"&&m.start===r))tr.classList.add("inspection-branch-start");
+      const technicalRow=/기술직무교육/.test(labelValues.join(" "));
+      if(technicalRow)tr.classList.add("inspection-technical-row");
+      const branchMerge=isAll?merges.find(m=>m.col==="B"&&m.start===r):null;
       labelValues.forEach((value,i)=>{
+        if(isAll&&i===0){
+          const coveringMerge=merges.find(m=>m.col==="B"&&r>=m.start&&r<=m.end);
+          if(coveringMerge&&r!==coveringMerge.start)return;
+          const td=document.createElement("th");
+          td.className="inspection-row-label inspection-branch-label";
+          td.textContent=value;
+          if(branchMerge)td.rowSpan=branchMerge.end-branchMerge.start+1;
+          tr.appendChild(td);
+          return;
+        }
         const td=document.createElement("th");
-        td.className="inspection-row-label"+(i===0?" inspection-branch-label":"");
+        td.className="inspection-row-label";
         td.textContent=value;
-        if(i===0&&isAll&&!value)td.classList.add("inspection-branch-empty");
         tr.appendChild(td);
       });
       dateColumns.forEach(({day,col})=>{
         const td=document.createElement("td");
         td.className="inspection-calendar-cell";
-        if(day%7===0||day%7===1)td.classList.add("inspection-week-shade");
+        if(offDays.has(day))td.classList.add("inspection-offday-shade");
         const value=cellText(row.getCell(col));
         if(value){
           const chip=document.createElement("div");
           const kind=scheduleKind(value);
           chip.className="inspection-event inspection-event-"+kind;
-          chip.textContent=value;
+          chip.textContent=value.replace(/^(입)(\\d+\\(편\\))$/, "$1\\n$2");
           chip.title=day+"일 · "+value.replace(/\\n/g," / ");
           td.appendChild(chip);
         }
@@ -202,12 +221,18 @@
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);
+    const heading=document.createElement("div");
+    heading.className="inspection-calendar-heading";
+    const headingTitle=document.createElement("div");
+    headingTitle.className="inspection-calendar-heading-title";
+    headingTitle.textContent=titleText;
     const legend=document.createElement("div");
     legend.className="inspection-calendar-legend";
-    legend.innerHTML='<span><b class="inspection-legend-box">□</b> 반기</span><span><b class="inspection-legend-quarter">&lt;&gt;</b> 분기</span><span><b class="inspection-legend-month">()</b> 반월</span><span><b>(편)</b> 편차</span><span>그 외 월간</span>';
+    legend.innerHTML='<span><b class="inspection-legend-box">□</b> 반기점검</span><span><b class="inspection-legend-quarter">&lt;&gt;</b> 분기점검</span><span><b class="inspection-legend-month">()</b> 반월점검</span><span><b>(편)</b> 편차점검</span><span>그 외 월간점검</span>';
+    heading.append(headingTitle,legend);
     const wrap=document.createElement("div");
     wrap.className="inspection-calendar-wrap";
-    wrap.append(table,legend);
+    wrap.append(heading,table);
     tableStage=document.createElement("div");
     tableStage.className="inspection-sheet-stage";
     tableStage.appendChild(wrap);
@@ -222,11 +247,21 @@
   function showWorkbook(wb, name) {
     workbook=wb; workbookName=name; selectedSheet=wb.worksheets[0]?.name || "";
     tabs.replaceChildren();
-    wb.worksheets.forEach((sheet,index)=>{
+    wb.worksheets.forEach(sheet=>{
       const button=document.createElement("button");
-      button.type="button";button.dataset.sheetName=sheet.name;button.textContent=sheet.name;
+      button.type="button";button.dataset.sheetName=sheet.name;
+      button.textContent=sheet.name.replace(/\\(\\d+\\)$/, "");
       button.addEventListener("click",()=>renderSheet(sheet.name));
       tabs.appendChild(button);
+    });
+    if(firstSheetButton) firstSheetButton.addEventListener("click",()=>renderSheet(sheetNames()[0]));
+    if(previousSheetButton) previousSheetButton.addEventListener("click",()=>{
+      const names=sheetNames(),index=names.indexOf(selectedSheet);
+      if(index>0)renderSheet(names[index-1]);
+    });
+    if(nextSheetButton) nextSheetButton.addEventListener("click",()=>{
+      const names=sheetNames(),index=names.indexOf(selectedSheet);
+      if(index>=0&&index<names.length-1)renderSheet(names[index+1]);
     });
     if(selectedSheet) renderSheet(selectedSheet);
     setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개");
