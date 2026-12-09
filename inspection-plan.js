@@ -195,7 +195,7 @@
       const hasSchedule=dateColumns.some(({col})=>cellText(row.getCell(col)));
       if(!labelValues.some(Boolean)&&!hasSchedule)continue;
       const tr=document.createElement("tr");
-      const branchMerge=isAll?merges.find(m=>m.col==="B"&&m.start===r):null;
+      const branchMerge=isAll?merges.find(m=>m.col==="B"&&m.startCol===2&&m.endCol===2&&m.start< m.end&&m.start===r):null;
       for(let i=0;i<labelValues.length;i++){
         const value=labelValues[i];
         const sourceCol=lettersToNumber(leftColumns[i]);
@@ -270,7 +270,7 @@
     wb.worksheets.forEach(sheet=>{
       const button=document.createElement("button");
       button.type="button";button.dataset.sheetName=sheet.name;
-      button.textContent=sheet.name.replace(/\\(\d+\\)$/, "");
+      button.textContent=sheet.name.replace(/\(\d+\)$/, "");
       button.addEventListener("click",()=>renderSheet(sheet.name));
       tabs.appendChild(button);
     });
