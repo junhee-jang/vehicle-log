@@ -235,7 +235,12 @@
         const {day,col}=dateColumns[dayIndex];
         const td=document.createElement("td");
         td.className="inspection-calendar-cell";
-        applyCellBorders(td,row.getCell(col));
+        const isHoeinRow = leftColumns.some(letter => /회인/.test(cellText(row.getCell(letter))));
+        if (day === 23 && isHoeinRow) {
+          td.style.setProperty("border", "0", "important");
+        } else {
+          applyCellBorders(td,row.getCell(col));
+        }
         const value=cellText(row.getCell(col));
         if(offDays.has(day))td.classList.add('inspection-offday-shade');
         if(value){
