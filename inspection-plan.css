@@ -133,3 +133,10 @@
 }
 
 .inspection-calendar-table .inspection-branch-label{min-width:33px!important;width:33px!important}
+
+
+/* 모바일 40% 배율에서 31일까지 보이도록 날짜 칸 폭 조정 */
+@media(max-width:560px){
+ .inspection-calendar-table .inspection-day-head,
+ .inspection-calendar-table .inspection-calendar-cell{min-width:25px!important;width:25px!important}
+}
