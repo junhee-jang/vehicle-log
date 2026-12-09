@@ -131,3 +131,5 @@
  .inspection-calendar-table .inspection-day-head,
  .inspection-calendar-table .inspection-calendar-cell{min-width:30px!important;width:30px!important}
 }
+
+.inspection-calendar-table .inspection-branch-label{min-width:33px!important;width:33px!important}
