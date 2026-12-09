@@ -16,6 +16,7 @@
   let selectedSheet = "";
   let pendingFile = null;
   let excelJsPromise = null;
+  let renderedTable = null, tableStage = null, fitScale = 1, viewScale = 1, zoomLabel = null;
 
   function loadExcelJS() {
     if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
@@ -72,6 +73,41 @@
     }
     return parts.join(";");
   }
+  function ensureZoomControls() {
+    if (document.getElementById("inspectionPlanZoom")) return;
+    const bar = document.createElement("div");
+    bar.id = "inspectionPlanZoom";
+    bar.className = "inspection-zoom-controls";
+    const fit = document.createElement("button");
+    fit.type = "button"; fit.textContent = "전체 보기";
+    fit.addEventListener("click", () => { viewScale = fitScale; applyTableScale(); });
+    const out = document.createElement("button");
+    out.type = "button"; out.textContent = "−"; out.setAttribute("aria-label", "축소");
+    out.addEventListener("click", () => { viewScale = Math.max(0.1, viewScale - 0.1); applyTableScale(); });
+    zoomLabel = document.createElement("span"); zoomLabel.className = "inspection-zoom-label";
+    const into = document.createElement("button");
+    into.type = "button"; into.textContent = "+"; into.setAttribute("aria-label", "확대");
+    into.addEventListener("click", () => { viewScale = Math.min(2.5, viewScale + 0.1); applyTableScale(); });
+    bar.append(fit, out, zoomLabel, into);
+    sheetHost.parentNode.insertBefore(bar, sheetHost);
+  }
+  function applyTableScale() {
+    if (!renderedTable || !tableStage) return;
+    const w = renderedTable.offsetWidth || renderedTable.scrollWidth || 1;
+    const h = renderedTable.offsetHeight || renderedTable.scrollHeight || 1;
+    tableStage.style.width = Math.max(1, w * viewScale) + "px";
+    tableStage.style.height = Math.max(1, h * viewScale) + "px";
+    renderedTable.style.transform = "scale(" + viewScale + ")";
+    if (zoomLabel) zoomLabel.textContent = Math.round(viewScale * 100) + "%";
+  }
+  function fitTableToScreen() {
+    if (!renderedTable || !tableStage) return;
+    const w = renderedTable.offsetWidth || renderedTable.scrollWidth || 1;
+    const h = renderedTable.offsetHeight || renderedTable.scrollHeight || 1;
+    fitScale = Math.min(1, Math.max(1, sheetHost.clientWidth - 2) / w, Math.max(1, sheetHost.clientHeight - 2) / h);
+    viewScale = fitScale;
+    applyTableScale();
+  }
   function renderSheet(name) {
     selectedSheet = name;
     const sheet = workbook.getWorksheet(name);
@@ -121,10 +157,17 @@
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);
-    sheetHost.replaceChildren(table);
-    sheetHost.scrollTop=0; sheetHost.scrollLeft=0;
+    tableStage = document.createElement("div");
+    tableStage.className = "inspection-sheet-stage";
+    tableStage.appendChild(table);
+    sheetHost.replaceChildren(tableStage);
+    renderedTable = table;
+    ensureZoomControls();
+    sheetHost.scrollTop = 0; sheetHost.scrollLeft = 0;
+    requestAnimationFrame(fitTableToScreen);
   }
   function lettersToNumber(letters){let n=0;for(const ch of letters)n=n*26+ch.charCodeAt(0)-64;return n;}
+  window.addEventListener("resize", () => requestAnimationFrame(fitTableToScreen));
   function showWorkbook(wb, name) {
     workbook=wb; workbookName=name; selectedSheet=wb.worksheets[0]?.name || "";
     tabs.replaceChildren();
@@ -171,6 +214,6 @@
   window.inspectionPlanOpen=()=>{
     if(!workbook) setStatus("월말에 받은 점검계획표 엑셀 파일을 업로드해 주세요.");
   };
-  window.inspectionPlanReset=()=>{workbook=null;tabs.replaceChildren();sheetHost.innerHTML='<div class="inspection-sheet-placeholder">엑셀 파일을 업로드하면 원본 시트가 여기에 표시됩니다.</div>';setStatus("불러온 엑셀 파일이 없습니다.");};
+  window.inspectionPlanReset=()=>{workbook=null;renderedTable=null;tableStage=null;tabs.replaceChildren();sheetHost.innerHTML='<div class="inspection-sheet-placeholder">엑셀 파일을 업로드하면 원본 시트가 여기에 표시됩니다.</div>';document.getElementById("inspectionPlanZoom")?.remove();setStatus("불러온 엑셀 파일이 없습니다.");};
   setStatus("월말에 받은 점검계획표 엑셀 파일을 업로드해 주세요.");
 })();
