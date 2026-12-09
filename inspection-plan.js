@@ -78,8 +78,8 @@
     const sides = {
       top: startBorder.top,
       left: startBorder.left,
-      right: endBorder.right || startBorder.right,
-      bottom: endBorder.bottom || startBorder.bottom
+      right: endBorder.right?.style ? endBorder.right : startBorder.right,
+      bottom: endBorder.bottom?.style ? endBorder.bottom : startBorder.bottom
     };
     for (const [side, cssSide] of [["top","borderTop"],["right","borderRight"],["bottom","borderBottom"],["left","borderLeft"]]) {
       const border = sides[side];
