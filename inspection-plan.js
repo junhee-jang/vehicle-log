@@ -159,7 +159,7 @@
     dateColumns.forEach(({day})=>{const th=document.createElement("th");th.textContent=day;th.className="inspection-day-head";if(day%7===0||day%7===1)th.classList.add("inspection-week-shade");hr.appendChild(th);});
     thead.appendChild(hr);table.appendChild(thead);
     const tbody=document.createElement("tbody");
-    const merges=(sheet.model.merges||[]).map(x=>{const m=x.match(/([A-Z]+)(\\d+):([A-Z]+)(\\d+)/);return m?{start:Number(m[2]),end:Number(m[4]),col:m[1]}:null;}).filter(Boolean);
+    const merges=(sheet.model.merges||[]).map(x=>{const m=x.match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);return m?{start:Number(m[2]),end:Number(m[4]),col:m[1]}:null;}).filter(Boolean);
     let currentBranch="";
     const firstDataRow=6;
     for(let r=firstDataRow;r<=sheet.rowCount;r++){
