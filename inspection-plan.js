@@ -160,10 +160,6 @@
     leftWidths.forEach(w=>{const col=document.createElement("col");col.style.width=w+"px";colgroup.appendChild(col);});
     dateColumns.forEach(()=>{const col=document.createElement("col");col.style.width="24px";colgroup.appendChild(col);});
     table.appendChild(colgroup);
-    const caption=document.createElement("caption");
-    caption.className="inspection-calendar-title";
-    caption.textContent=titleText;
-    table.appendChild(caption);
     const isOffDay = cell => {
       const fill = cell && cell.fill;
       return !!(fill && fill.type === "pattern" && fill.pattern !== "none" && fill.fgColor &&
@@ -176,7 +172,7 @@
     dateColumns.forEach(({day})=>{const th=document.createElement("th");th.textContent=day;th.className="inspection-day-head";if(offDays.has(day))th.classList.add("inspection-offday-shade");hr.appendChild(th);});
     thead.appendChild(hr);table.appendChild(thead);
     const tbody=document.createElement("tbody");
-    const merges=(sheet.model.merges||[]).map(x=>{const m=x.match(/([A-Z]+)(\\d+):([A-Z]+)(\\d+)/);return m?{start:Number(m[2]),end:Number(m[4]),col:m[1]}:null;}).filter(Boolean);
+    const merges=(sheet.model.merges||[]).map(x=>{const m=x.match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);return m?{start:Number(m[2]),end:Number(m[4]),col:m[1]}:null;}).filter(Boolean);
     const firstDataRow=6;
     for(let r=firstDataRow;r<=sheet.rowCount;r++){
       const row=sheet.getRow(r);
@@ -212,8 +208,8 @@
           const chip=document.createElement("div");
           const kind=scheduleKind(value);
           chip.className="inspection-event inspection-event-"+kind;
-          chip.textContent=value.replace(/^(입)(\\d+\\(편\\))$/, "$1\\n$2");
-          chip.title=day+"일 · "+value.replace(/\\n/g," / ");
+          chip.textContent=value.replace(/^(입)(\d+\\(편\\))$/, "$1\n$2");
+          chip.title=day+"일 · "+value.replace(/\n/g," / ");
           td.appendChild(chip);
         }
         tr.appendChild(td);
@@ -250,7 +246,7 @@
     wb.worksheets.forEach(sheet=>{
       const button=document.createElement("button");
       button.type="button";button.dataset.sheetName=sheet.name;
-      button.textContent=sheet.name.replace(/\\(\\d+\\)$/, "");
+      button.textContent=sheet.name.replace(/\\(\d+\\)$/, "");
       button.addEventListener("click",()=>renderSheet(sheet.name));
       tabs.appendChild(button);
     });
