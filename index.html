@@ -1018,7 +1018,27 @@
  .weight-query-field select{min-height:36px;padding:5px 3px;font-size:10px}
 }
 
+.inspection-plan-page[hidden]{display:none!important}
+.inspection-plan-page{max-width:1200px;margin:0 auto}
+.inspection-header{display:flex;align-items:center;gap:12px;margin-bottom:14px;padding:14px 16px;border:1px solid #303947;border-radius:15px;background:linear-gradient(135deg,#191f28,#141820)}
+.inspection-header-copy{flex:1;min-width:0}.inspection-header h1{margin:0 0 4px;font-size:20px}.inspection-header p{margin:0;color:#9da9b8;font-size:12px}
+.inspection-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.inspection-actions button{min-height:40px;padding:8px 13px;border:1px solid #465365;border-radius:9px;background:#29313d;color:#edf4fa;font-size:12px;font-weight:750}
+.inspection-actions .inspection-upload{background:#304b47;border-color:#52796f}
+.inspection-status{margin:8px 0 12px;color:#aeb9c7;font-size:12px;line-height:1.5}
+.inspection-tabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;padding-bottom:3px}
+.inspection-tabs button{flex:0 0 auto;min-height:38px;padding:7px 15px;border:1px solid #3a4655;border-radius:9px;background:#202833;color:#aeb9c7;font-size:12px;font-weight:750}
+.inspection-tabs button.active{border-color:#6d9b91;background:#293b3a;color:#d9f5ec}
+.inspection-sheet-shell{overflow:auto;max-height:calc(100vh - 255px);min-height:240px;border:1px solid #46515e;border-radius:10px;background:#fff;-webkit-overflow-scrolling:touch}
+.inspection-sheet-placeholder{display:flex;min-height:240px;align-items:center;justify-content:center;padding:25px;color:#77818e;text-align:center;font-size:13px}
+.inspection-sheet-table{border-collapse:collapse;table-layout:fixed;background:#fff;color:#111;font-family:Arial,sans-serif;font-size:11px}
+.inspection-sheet-table td{box-sizing:border-box;min-width:22px;padding:2px 3px;overflow:hidden;border:1px solid #d1d5db;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:middle}
+.inspection-sheet-table .inspection-merged-empty{border:0}
+.inspection-file-input{display:none}
+.inspection-back{width:auto;min-height:38px;padding:8px 12px}
+@media(max-width:560px){.inspection-header{flex-wrap:wrap;padding:12px 11px;gap:8px}.inspection-header h1{font-size:17px}.inspection-header p{font-size:10px}.inspection-back{min-height:34px;padding:6px 9px;font-size:11px}.inspection-actions button{flex:1}.inspection-sheet-shell{max-height:calc(100vh - 285px)}}
+
 </style>
+<link rel="stylesheet" href="inspection-plan.css?v=1">
 </head>
 <body class="login-required">
 <datalist id="vehicleNumberOptions"></datalist>
@@ -1494,6 +1514,26 @@
       </section>
     </section>
 </section>
+<section class="inspection-plan-page" id="inspectionPlanPage" hidden>
+  <header class="inspection-header">
+    <div class="inspection-header-copy"><h1>점검계획표 등록</h1><p>월별 점검일정 엑셀 원본 조회</p></div>
+    <button class="secondary inspection-back" id="inspectionPlanBack" type="button">메인으로</button>
+  </header>
+  <div class="inspection-actions">
+    <button class="inspection-upload" id="inspectionPlanUpload" type="button">엑셀 업로드</button>
+    <input class="inspection-file-input" id="inspectionPlanFile" type="file" accept=".xlsx,.xlsm,.xls">
+  </div>
+  <p class="inspection-status" id="inspectionPlanStatus" role="status" aria-live="polite"></p>
+  <nav class="inspection-tabs" id="inspectionPlanTabs" aria-label="점검계획표 시트"></nav>
+  <div class="inspection-sheet-shell" id="inspectionPlanSheet"><div class="inspection-sheet-placeholder">엑셀 파일을 업로드하면 원본 시트가 여기에 표시됩니다.</div></div>
+</section>
+<dialog class="weight-dialog" id="inspectionPlanReplaceDialog">
+  <div class="weight-dialog-inner">
+    <h3>기존 점검계획표 교체</h3>
+    <p class="weight-message-text">기존 원본 자료와 저장된 변경사항 및 변경 이력이 초기화됩니다. 새 엑셀 파일로 교체하시겠습니까?</p>
+    <div class="weight-dialog-actions"><button type="button" id="inspectionPlanReplaceCancel">취소</button><button type="button" id="inspectionPlanReplaceConfirm">계속</button></div>
+  </div>
+</dialog>
 </main>
 
 <dialog id="routePickerDialog">
@@ -5355,7 +5395,7 @@
       sessionStorage.removeItem(APP_HIDDEN_AT_KEY);
       // PIN 잠금 여부와 무관하게 마지막 사용 화면은 보존합니다.
       // 인증이 필요한 경우 PIN 성공 후 이 화면을 그대로 복원합니다.
-      return ["vehicle-log", "documents", "vehicle-weight"].includes(savedScreen) ? savedScreen : "home";
+      return ["vehicle-log", "documents", "vehicle-weight", "inspection-plan"].includes(savedScreen) ? savedScreen : "home";
     }
     function renderAppScreen(name) {
       currentAppScreen = name;
@@ -5365,6 +5405,8 @@
       if (documentsPage) documentsPage.hidden = name !== "documents";
       const weightPage = document.getElementById("vehicleWeightPage");
       if (weightPage) weightPage.hidden = name !== "vehicle-weight";
+      const inspectionPage = document.getElementById("inspectionPlanPage");
+      if (inspectionPage) inspectionPage.hidden = name !== "inspection-plan";
       if (name === "home" && homeMenuNotice) homeMenuNotice.textContent = "";
       window.scrollTo(0, 0);
     }
@@ -5502,7 +5544,8 @@
           setAppScreen("vehicle-weight");
           window.vehicleWeightOpen?.();
         } else if (menu === "inspection-plan") {
-          if (homeMenuNotice) homeMenuNotice.textContent = "점검계획표 등록 기능은 준비 중입니다.";
+          setAppScreen("inspection-plan");
+          window.inspectionPlanOpen?.();
         } else if (homeMenuNotice) {
           homeMenuNotice.textContent = "기타 메뉴는 준비 중입니다.";
         }
