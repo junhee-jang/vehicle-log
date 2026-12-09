@@ -14,20 +14,22 @@
     button.setAttribute("aria-label", aria);
     return button;
   };
-  const firstSheetButton = makeSheetNavButton("inspectionPlanFirst", "|<", "첫 번째 시트");
-  const previousSheetButton = makeSheetNavButton("inspectionPlanPrevious", "<", "이전 시트");
+  const firstSheetButton = makeSheetNavButton("inspectionPlanFirst", "|◀", "첫 번째 시트");
+  const previousSheetButton = makeSheetNavButton("inspectionPlanPrevious", "◀", "이전 시트");
   const tabs = document.createElement("nav");
   tabs.id = "inspectionPlanSheetTabs";
   tabs.removeAttribute("class");
   tabs.setAttribute("aria-label", "점검계획표 시트");
-  const nextSheetButton = makeSheetNavButton("inspectionPlanNext", ">", "다음 시트");
-  navigation.append(firstSheetButton, previousSheetButton, nextSheetButton, tabs);
+  const nextSheetButton = makeSheetNavButton("inspectionPlanNext", "▶", "다음 시트");
+  const lastSheetButton = makeSheetNavButton("inspectionPlanLast", "▶|", "마지막 시트");
+  navigation.append(firstSheetButton, previousSheetButton, nextSheetButton, lastSheetButton, tabs);
   const sheetNames = () => workbook ? workbook.worksheets.map(sheet => sheet.name) : [];
   function updateSheetNavigation() {
     const names = sheetNames(), index = names.indexOf(selectedSheet);
     if (firstSheetButton) firstSheetButton.disabled = index <= 0;
     if (previousSheetButton) previousSheetButton.disabled = index <= 0;
     if (nextSheetButton) nextSheetButton.disabled = index < 0 || index >= names.length - 1;
+    if (lastSheetButton) lastSheetButton.disabled = index < 0 || index >= names.length - 1;
   }
   const uploadButton = $("inspectionPlanUpload");
   const backButton = $("inspectionPlanBack");
@@ -169,9 +171,9 @@
     const table=document.createElement("table");
     table.className="inspection-calendar-table";
     const colgroup=document.createElement("colgroup");
-    const leftWidths=isAll?[58,64,48]:[72,52];
+    const leftWidths=isAll?[34,48,44]:[48,44];
     leftWidths.forEach(w=>{const col=document.createElement("col");col.style.width=w+"px";colgroup.appendChild(col);});
-    dateColumns.forEach(({col:sourceCol})=>{const col=document.createElement("col");col.style.width=(sheet.getColumn(sourceCol).width>=12?"92px":"58px");colgroup.appendChild(col);});
+    dateColumns.forEach(({col:sourceCol})=>{const col=document.createElement("col");col.style.width="32px";colgroup.appendChild(col);});
     table.appendChild(colgroup);
     const isOffDay = cell => {
       const fill = cell && cell.fill;
@@ -185,7 +187,7 @@
     dateColumns.forEach(({day})=>{const th=document.createElement("th");th.textContent=day;th.className="inspection-day-head";if(offDays.has(day))th.classList.add("inspection-offday-shade");hr.appendChild(th);});
     thead.appendChild(hr);table.appendChild(thead);
     const tbody=document.createElement("tbody");
-    const merges=(sheet.model.merges||[]).map(x=>{const m=x.match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);return m?{start:Number(m[2]),end:Number(m[4]),col:m[1]}:null;}).filter(Boolean);
+    const merges=(sheet.model.merges||[]).map(x=>{const m=x.match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);return m?{start:Number(m[2]),end:Number(m[4]),startCol:lettersToNumber(m[1]),endCol:lettersToNumber(m[3]),col:m[1]}:null;}).filter(Boolean);
     const firstDataRow=6;
     for(let r=firstDataRow;r<=sheet.rowCount;r++){
       const row=sheet.getRow(r);
@@ -194,22 +196,24 @@
       if(!labelValues.some(Boolean)&&!hasSchedule)continue;
       const tr=document.createElement("tr");
       const branchMerge=isAll?merges.find(m=>m.col==="B"&&m.start===r):null;
-      labelValues.forEach((value,i)=>{
+      for(let i=0;i<labelValues.length;i++){
+        const value=labelValues[i];
+        const sourceCol=lettersToNumber(leftColumns[i]);
+        const horizontalMerge=merges.find(m=>m.start===r&&m.startCol===sourceCol&&m.endCol>m.startCol);
+        const coveringHorizontalMerge=merges.find(m=>m.startCol===sourceCol&&m.endCol>m.startCol&&r>=m.start&&r<=m.end);
+        if(coveringHorizontalMerge&&r!==coveringHorizontalMerge.start)continue;
         if(isAll&&i===0){
-          const coveringMerge=merges.find(m=>m.col==="B"&&r>=m.start&&r<=m.end);
-          if(coveringMerge&&r!==coveringMerge.start)return;
-          const td=document.createElement("th");
-          td.className="inspection-row-label inspection-branch-label";
-          td.textContent=value;
-          if(branchMerge)td.rowSpan=branchMerge.end-branchMerge.start+1;
-          tr.appendChild(td);
-          return;
+          const coveringMerge=merges.find(m=>m.col==="B"&&m.startCol===2&&m.endCol===2&&m.start<m.end&&r>=m.start&&r<=m.end);
+          if(coveringMerge&&r!==coveringMerge.start)continue;
         }
         const td=document.createElement("th");
-        td.className="inspection-row-label";
+        td.className="inspection-row-label"+(isAll&&i===0?" inspection-branch-label":"");
         td.textContent=value;
+        if(horizontalMerge)td.colSpan=horizontalMerge.endCol-horizontalMerge.startCol+1;
+        if(isAll&&i===0&&branchMerge)td.rowSpan=branchMerge.end-branchMerge.start+1;
         tr.appendChild(td);
-      });
+        if(horizontalMerge)i+=horizontalMerge.endCol-horizontalMerge.startCol;
+      }
       for(let dayIndex=0;dayIndex<dateColumns.length;dayIndex++){
         const {day,col}=dateColumns[dayIndex];
         const td=document.createElement("td");
@@ -275,10 +279,8 @@
       const names=sheetNames(),index=names.indexOf(selectedSheet);
       if(index>0)renderSheet(names[index-1]);
     };
-    if(nextSheetButton) nextSheetButton.onclick=()=>{
-      const names=sheetNames(),index=names.indexOf(selectedSheet);
-      if(index>=0&&index<names.length-1)renderSheet(names[index+1]);
-    };
+    if(nextSheetButton) nextSheetButton.onclick=()=>{const names=sheetNames(),index=names.indexOf(selectedSheet);if(index>=0&&index<names.length-1)renderSheet(names[index+1]);};
+    if(lastSheetButton) lastSheetButton.onclick=()=>renderSheet(sheetNames()[sheetNames().length-1]);
     if(selectedSheet) renderSheet(selectedSheet);
     setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개");
   }
