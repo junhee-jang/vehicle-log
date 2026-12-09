@@ -122,3 +122,12 @@
  .inspection-sheet-navigation>button{flex-basis:22px!important;width:22px!important;min-width:22px!important;font-size:10px}
  .inspection-sheet-navigation #inspectionPlanSheetTabs button{padding:5px 6px;font-size:10px}
 }
+
+/* 원본 엑셀 대비 소폭 축소한 날짜 및 왼쪽 항목 열 */
+.inspection-calendar-table .inspection-day-head,
+.inspection-calendar-table .inspection-calendar-cell{min-width:30px!important;width:30px!important}
+.inspection-calendar-table .inspection-office-half-border{border:2px solid #333!important}
+@media(max-width:560px){
+ .inspection-calendar-table .inspection-day-head,
+ .inspection-calendar-table .inspection-calendar-cell{min-width:30px!important;width:30px!important}
+}
