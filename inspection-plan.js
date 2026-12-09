@@ -72,6 +72,20 @@
     const styles = { dotted:"dotted", dashed:"dashed", dashDot:"dashed", mediumDashed:"dashed", double:"double" };
     return (widths[side.style] || 1) + "px " + (styles[side.style] || "solid") + " " + colorOf(side.color, "#333333");
   }
+  function applyCellBorders(element, startCell, endCell=startCell) {
+    const startBorder = startCell?.border || {};
+    const endBorder = endCell?.border || startBorder;
+    const sides = {
+      top: startBorder.top,
+      left: startBorder.left,
+      right: endBorder.right || startBorder.right,
+      bottom: endBorder.bottom || startBorder.bottom
+    };
+    for (const [side, cssSide] of [["top","borderTop"],["right","borderRight"],["bottom","borderBottom"],["left","borderLeft"]]) {
+      const border = sides[side];
+      if (border?.style && border.style !== "none") element.style[cssSide] = borderCss(border);
+    }
+  }
   function cellCss(cell) {
     const s = cell.style || {};
     const parts = [];
@@ -183,8 +197,8 @@
     const offDays = new Set(dateColumns.filter(({col}) => isOffDay(headerRow.getCell(col))).map(({day}) => day));
     const thead=document.createElement("thead");
     const hr=document.createElement("tr");
-    labels.forEach(label=>{const th=document.createElement("th");th.textContent=label;th.className="inspection-fixed-head";hr.appendChild(th);});
-    dateColumns.forEach(({day})=>{const th=document.createElement("th");th.textContent=day;th.className="inspection-day-head";if(offDays.has(day))th.classList.add("inspection-offday-shade");hr.appendChild(th);});
+    labels.forEach((label,index)=>{const th=document.createElement("th");th.textContent=label;th.className="inspection-fixed-head";const source=headerRow.getCell(leftColumns[index]);applyCellBorders(th,source);hr.appendChild(th);});
+    dateColumns.forEach(({day,col})=>{const th=document.createElement("th");th.textContent=day;th.className="inspection-day-head";if(offDays.has(day))th.classList.add("inspection-offday-shade");applyCellBorders(th,headerRow.getCell(col));hr.appendChild(th);});
     thead.appendChild(hr);table.appendChild(thead);
     const tbody=document.createElement("tbody");
     const merges=(sheet.model.merges||[]).map(x=>{const m=x.match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);return m?{start:Number(m[2]),end:Number(m[4]),startCol:lettersToNumber(m[1]),endCol:lettersToNumber(m[3]),col:m[1]}:null;}).filter(Boolean);
@@ -211,6 +225,9 @@
         td.textContent=value;
         if(horizontalMerge)td.colSpan=horizontalMerge.endCol-horizontalMerge.startCol+1;
         if(isAll&&i===0&&branchMerge)td.rowSpan=branchMerge.end-branchMerge.start+1;
+        const borderEndRow = isAll&&i===0&&branchMerge ? sheet.getRow(branchMerge.end) : row;
+        const borderEndCol = horizontalMerge ? horizontalMerge.endCol : sourceCol;
+        applyCellBorders(td,row.getCell(sourceCol),borderEndRow.getCell(borderEndCol));
         tr.appendChild(td);
         if(horizontalMerge)i+=horizontalMerge.endCol-horizontalMerge.startCol;
       }
@@ -218,6 +235,7 @@
         const {day,col}=dateColumns[dayIndex];
         const td=document.createElement("td");
         td.className="inspection-calendar-cell";
+        applyCellBorders(td,row.getCell(col));
         const value=cellText(row.getCell(col));
         if(offDays.has(day))td.classList.add('inspection-offday-shade');
         if(value){
@@ -229,7 +247,6 @@
             .replace(/^(입\d+)\s+(사무실)$/, "$1\n$2");
           chip.title=day+"일 · "+value.replace(/\n/g," / ");
           if(/기술\s*직무\s*교육/.test(value))td.classList.add("inspection-technical-cell");
-          if(isAll && r>=6 && r<=12 && /사무실/.test(value))td.classList.add("inspection-office-half-border");
           td.appendChild(chip);
         }
         tr.appendChild(td);
