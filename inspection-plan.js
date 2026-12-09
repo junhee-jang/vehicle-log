@@ -208,7 +208,7 @@
           const chip=document.createElement("div");
           const kind=scheduleKind(value);
           chip.className="inspection-event inspection-event-"+kind;
-          chip.textContent=value.replace(/^(입)(\d+\\(편\\))$/, "$1\n$2");
+          chip.textContent=value.replace(/^(입)(\d+\(편\))$/, "$1\n$2");
           chip.title=day+"일 · "+value.replace(/\n/g," / ");
           td.appendChild(chip);
         }
@@ -250,15 +250,15 @@
       button.addEventListener("click",()=>renderSheet(sheet.name));
       tabs.appendChild(button);
     });
-    if(firstSheetButton) firstSheetButton.addEventListener("click",()=>renderSheet(sheetNames()[0]));
-    if(previousSheetButton) previousSheetButton.addEventListener("click",()=>{
+    if(firstSheetButton) firstSheetButton.onclick=()=>renderSheet(sheetNames()[0]);
+    if(previousSheetButton) previousSheetButton.onclick=()=>{
       const names=sheetNames(),index=names.indexOf(selectedSheet);
       if(index>0)renderSheet(names[index-1]);
-    });
-    if(nextSheetButton) nextSheetButton.addEventListener("click",()=>{
+    };
+    if(nextSheetButton) nextSheetButton.onclick=()=>{
       const names=sheetNames(),index=names.indexOf(selectedSheet);
       if(index>=0&&index<names.length-1)renderSheet(names[index+1]);
-    });
+    };
     if(selectedSheet) renderSheet(selectedSheet);
     setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개");
   }
