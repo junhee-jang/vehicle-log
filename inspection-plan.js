@@ -18,10 +18,10 @@
   const previousSheetButton = makeSheetNavButton("inspectionPlanPrevious", "<", "이전 시트");
   const tabs = document.createElement("nav");
   tabs.id = "inspectionPlanSheetTabs";
-  tabs.className = "inspection-sheet-tabs";
+  tabs.removeAttribute("class");
   tabs.setAttribute("aria-label", "점검계획표 시트");
   const nextSheetButton = makeSheetNavButton("inspectionPlanNext", ">", "다음 시트");
-  navigation.append(firstSheetButton, previousSheetButton, tabs, nextSheetButton);
+  navigation.append(firstSheetButton, previousSheetButton, nextSheetButton, tabs);
   const sheetNames = () => workbook ? workbook.worksheets.map(sheet => sheet.name) : [];
   function updateSheetNavigation() {
     const names = sheetNames(), index = names.indexOf(selectedSheet);
@@ -127,7 +127,7 @@
     if (!renderedTable || !tableStage) return;
     const w = renderedTable.offsetWidth || renderedTable.scrollWidth || 1;
     const h = renderedTable.offsetHeight || renderedTable.scrollHeight || 1;
-    fitScale = Math.min(1, Math.max(1, sheetHost.clientWidth - 2) / w, Math.max(1, sheetHost.clientHeight - 2) / h);
+    fitScale = Math.min(1, Math.max(1, sheetHost.clientHeight - 2) / h);
     viewScale = fitScale;
     applyTableScale();
   }
@@ -171,7 +171,7 @@
     const colgroup=document.createElement("colgroup");
     const leftWidths=isAll?[58,64,48]:[72,52];
     leftWidths.forEach(w=>{const col=document.createElement("col");col.style.width=w+"px";colgroup.appendChild(col);});
-    dateColumns.forEach(()=>{const col=document.createElement("col");col.style.width="24px";colgroup.appendChild(col);});
+    dateColumns.forEach(({col:sourceCol})=>{const col=document.createElement("col");col.style.width=(sheet.getColumn(sourceCol).width>=12?"92px":"58px");colgroup.appendChild(col);});
     table.appendChild(colgroup);
     const isOffDay = cell => {
       const fill = cell && cell.fill;
@@ -210,22 +210,30 @@
         td.textContent=value;
         tr.appendChild(td);
       });
-      dateColumns.forEach(({day,col})=>{
+      for(let dayIndex=0;dayIndex<dateColumns.length;dayIndex++){
+        const {day,col}=dateColumns[dayIndex];
         const td=document.createElement("td");
         td.className="inspection-calendar-cell";
-        if(offDays.has(day))td.classList.add("inspection-offday-shade");
         const value=cellText(row.getCell(col));
+        const specialThreeCell=/이동식\s*축중기|기술\s*직무\s*교육/.test(value);
+        if(specialThreeCell){
+          td.colSpan=Math.min(3,dateColumns.length-dayIndex);
+          if(dateColumns.slice(dayIndex,dayIndex+3).some(item=>offDays.has(item.day)))td.classList.add("inspection-offday-shade");
+        }else if(offDays.has(day))td.classList.add("inspection-offday-shade");
         if(value){
           const chip=document.createElement("div");
           const kind=scheduleKind(value);
           chip.className="inspection-event inspection-event-"+kind;
-          chip.textContent=value.replace(/^(입)(\d+\(편\))$/, "$1\n$2");
+          chip.textContent=value
+            .replace(/^입(\d+\(편\))$/, "입\n$1")
+            .replace(/^(입\d+)\s+(사무실)$/, "$1\n$2");
           chip.title=day+"일 · "+value.replace(/\n/g," / ");
-          if(/기술\s*직무\s*교육/.test(value)) td.classList.add("inspection-technical-cell");
+          if(/기술\s*직무\s*교육/.test(value))td.classList.add("inspection-technical-cell");
           td.appendChild(chip);
         }
         tr.appendChild(td);
-      });
+        if(specialThreeCell)dayIndex+=2;
+      }
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);
