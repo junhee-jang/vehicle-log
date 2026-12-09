@@ -116,7 +116,7 @@
   }
   function scheduleKind(value) {
     const v=String(value||"");
-    if (/□|半기/.test(v)) return "half";
+    if (/□|반기/.test(v)) return "half";
     if (/[<>]/.test(v) || /분기/.test(v)) return "quarter";
     if (/[()]/.test(v) && !/편/.test(v) || /반월/.test(v)) return "halfmonth";
     if (/편/.test(v)) return "deviation";
