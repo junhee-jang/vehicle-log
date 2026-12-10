@@ -193,7 +193,7 @@
     const table=document.createElement("table");
     table.className="inspection-calendar-table";
     const colgroup=document.createElement("colgroup");
-    const leftWidths=isAll?[32,39,36]:[39,36];
+    const leftWidths=isAll?[32,37,34]:[37,34];
     leftWidths.forEach(w=>{const col=document.createElement("col");col.style.width=w+"px";colgroup.appendChild(col);});
     dateColumns.forEach(({col:sourceCol})=>{const col=document.createElement("col");col.style.width="30px";colgroup.appendChild(col);});
     table.appendChild(colgroup);
