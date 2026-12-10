@@ -160,3 +160,14 @@
  .inspection-calendar-table .inspection-day-head,
  .inspection-calendar-table .inspection-calendar-cell{min-width:21px!important;width:21px!important}
 }
+
+/* 월 제목은 전체 헤더 기준 정중앙, 범례는 오른쪽 유지 */
+.inspection-calendar-heading{display:grid!important;grid-template-columns:1fr auto 1fr!important;align-items:center!important}
+.inspection-calendar-heading-title{grid-column:2!important;grid-row:1!important;justify-self:center!important;flex:none!important}
+.inspection-calendar-legend{grid-column:3!important;grid-row:1!important;justify-self:end!important}
+.inspection-calendar-table .inspection-day-head,
+.inspection-calendar-table .inspection-calendar-cell{min-width:30px!important;width:30px!important}
+@media(max-width:560px){
+ .inspection-calendar-table .inspection-day-head,
+ .inspection-calendar-table .inspection-calendar-cell{min-width:22px!important;width:22px!important}
+}
