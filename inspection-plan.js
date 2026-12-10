@@ -339,6 +339,8 @@
     heading.append(headingTitle,legend);
     const wrap=document.createElement("div");
     wrap.className="inspection-calendar-wrap";
+    // DOM에 붙기 전부터 현재 배율을 적용해 최초 페인트에서 원본 크기가 잠깐 보이지 않게 합니다.
+    wrap.style.transform = "scale(" + viewScale + ")";
     wrap.append(heading,table,navigation);
     tableStage=document.createElement("div");
     tableStage.className="inspection-sheet-stage";
