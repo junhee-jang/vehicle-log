@@ -211,7 +211,7 @@
       }
       for(let scanRow=start;scanRow<=end;scanRow++) {
         const scan=sheet.getRow(scanRow);
-        if(dateColumns.some(({col})=>/□/.test(cellText(scan.getCell(col))))) return true;
+        if(dateColumns.some(({col})=>/□|반기/.test(cellText(scan.getCell(col))))) return true;
       }
       return false;
     }
