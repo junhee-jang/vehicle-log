@@ -113,22 +113,56 @@
     return parts.join(";");
   }
   function ensureZoomControls() {
-    if (document.getElementById("inspectionPlanZoom")) return;
-    const bar = document.createElement("div");
-    bar.id = "inspectionPlanZoom";
-    bar.className = "inspection-zoom-controls";
-    const fit = document.createElement("button");
-    fit.type = "button"; fit.textContent = "전체 보기";
-    fit.addEventListener("click", () => { viewScale = fitScale; applyTableScale(); });
-    const out = document.createElement("button");
-    out.type = "button"; out.textContent = "−"; out.setAttribute("aria-label", "축소");
-    out.addEventListener("click", () => { viewScale = Math.max(0.1, viewScale - 0.1); applyTableScale(); });
-    zoomLabel = document.createElement("span"); zoomLabel.className = "inspection-zoom-label";
-    const into = document.createElement("button");
-    into.type = "button"; into.textContent = "+"; into.setAttribute("aria-label", "확대");
-    into.addEventListener("click", () => { viewScale = Math.min(2.5, viewScale + 0.1); applyTableScale(); });
-    bar.append(fit, out, zoomLabel, into);
-    sheetHost.parentNode.insertBefore(bar, sheetHost);
+    let bar = document.getElementById("inspectionPlanZoom");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "inspectionPlanZoom";
+      bar.className = "inspection-zoom-controls";
+      const hint = document.createElement("span");
+      hint.className = "inspection-zoom-hint";
+      hint.textContent = "두 손가락으로 확대·축소";
+      zoomLabel = document.createElement("span");
+      zoomLabel.className = "inspection-zoom-label";
+      bar.append(hint, zoomLabel);
+      sheetHost.parentNode.insertBefore(bar, sheetHost);
+    } else {
+      zoomLabel = bar.querySelector(".inspection-zoom-label");
+    }
+    if (sheetHost.dataset.pinchZoomBound === "1") return;
+    sheetHost.dataset.pinchZoomBound = "1";
+    let startDistance = 0;
+    let startScale = 0.35;
+    let anchorX = 0;
+    let anchorY = 0;
+    const distance = (a,b) => Math.hypot(b.clientX-a.clientX,b.clientY-a.clientY);
+    sheetHost.addEventListener("touchstart", event => {
+      if (event.touches.length !== 2) { startDistance = 0; return; }
+      const a=event.touches[0], b=event.touches[1];
+      startDistance=distance(a,b);
+      startScale=viewScale;
+      const rect=sheetHost.getBoundingClientRect();
+      const centerX=(a.clientX+b.clientX)/2-rect.left;
+      const centerY=(a.clientY+b.clientY)/2-rect.top;
+      anchorX=(sheetHost.scrollLeft+centerX)/Math.max(0.01,viewScale);
+      anchorY=(sheetHost.scrollTop+centerY)/Math.max(0.01,viewScale);
+    }, {passive:true});
+    sheetHost.addEventListener("touchmove", event => {
+      if (event.touches.length !== 2 || !startDistance) return;
+      event.preventDefault();
+      const a=event.touches[0], b=event.touches[1];
+      const nextScale=Math.max(0.15,Math.min(2.5,startScale*distance(a,b)/startDistance));
+      if (Math.abs(nextScale-viewScale)<0.002) return;
+      viewScale=nextScale;
+      applyTableScale();
+      const rect=sheetHost.getBoundingClientRect();
+      const centerX=(a.clientX+b.clientX)/2-rect.left;
+      const centerY=(a.clientY+b.clientY)/2-rect.top;
+      sheetHost.scrollLeft=Math.max(0,anchorX*viewScale-centerX);
+      sheetHost.scrollTop=Math.max(0,anchorY*viewScale-centerY);
+    }, {passive:false});
+    const endPinch=event=>{if(event.touches.length<2)startDistance=0;};
+    sheetHost.addEventListener("touchend",endPinch,{passive:true});
+    sheetHost.addEventListener("touchcancel",endPinch,{passive:true});
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
