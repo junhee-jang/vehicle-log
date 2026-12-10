@@ -188,6 +188,8 @@
       scaleInitialized = true;
     }
     applyTableScale();
+    // 새 시트는 지정 배율이 적용된 뒤에만 화면에 노출해 원본 크기 깜빡임을 방지합니다.
+    if (tableStage.style.visibility === "hidden") tableStage.style.visibility = "visible";
   }
   function cellText(cell) {
     if (!cell || cell.value == null) return "";
@@ -340,6 +342,8 @@
     wrap.append(heading,table,navigation);
     tableStage=document.createElement("div");
     tableStage.className="inspection-sheet-stage";
+    // 첫 렌더 프레임부터 숨겨 두고, fitTableToScreen에서 배율을 적용한 뒤 표시합니다.
+    tableStage.style.visibility="hidden";
     tableStage.appendChild(wrap);
     sheetHost.replaceChildren(tableStage);
     renderedTable=wrap;
