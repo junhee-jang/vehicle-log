@@ -146,3 +146,6 @@
 .inspection-calendar-table .inspection-row-label.inspection-office-label{font-size:10px!important;letter-spacing:-.45px}
 .inspection-calendar-table .inspection-row-label.inspection-office-label-long{font-size:8px!important;letter-spacing:-.55px}
 .inspection-calendar-table .inspection-row-label.inspection-equipment-label{font-size:9px!important;letter-spacing:-.5px}
+
+/* 지사 열 추가 7% 축소 */
+.inspection-calendar-table .inspection-row-label.inspection-branch-label{min-width:30px!important;width:30px!important}
