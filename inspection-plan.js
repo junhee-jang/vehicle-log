@@ -193,7 +193,7 @@
     const table=document.createElement("table");
     table.className="inspection-calendar-table";
     const colgroup=document.createElement("colgroup");
-    const leftWidths=isAll?[33,43,40]:[43,40];
+    const leftWidths=isAll?[32,39,36]:[39,36];
     leftWidths.forEach(w=>{const col=document.createElement("col");col.style.width=w+"px";colgroup.appendChild(col);});
     dateColumns.forEach(({col:sourceCol})=>{const col=document.createElement("col");col.style.width="30px";colgroup.appendChild(col);});
     table.appendChild(colgroup);
@@ -247,6 +247,12 @@
         }
         const td=document.createElement("th");
         td.className="inspection-row-label"+(isAll&&i===0?" inspection-branch-label":"");
+        const officeIndex = isAll ? 1 : 0;
+        if (i === officeIndex) {
+          td.classList.add("inspection-office-label");
+          if ([...value.replace(/\\s/g, "")].length >= 4) td.classList.add("inspection-office-label-long");
+        }
+        if (i === leftColumns.length - 1) td.classList.add("inspection-equipment-label");
         td.textContent=value;
         if(horizontalMerge)td.colSpan=horizontalMerge.endCol-horizontalMerge.startCol+1;
         if(isAll&&i===0&&branchMerge)td.rowSpan=branchMerge.end-branchMerge.start+1;
