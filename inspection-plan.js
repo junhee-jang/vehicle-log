@@ -1,4 +1,5 @@
 (() => {
+  const loadedScriptVersion = document.currentScript?.src?.split("?").pop() || "버전 확인 불가";
   const $ = id => document.getElementById(id);
   const page = $("inspectionPlanPage");
   if (!page) return;
@@ -351,8 +352,27 @@
     renderedTable=wrap;
     ensureZoomControls();
     sheetHost.scrollTop=0;sheetHost.scrollLeft=0;
-    // DOM 삽입 및 모바일 레이아웃 계산이 끝난 다음 최초 배율을 적용한다.
-    requestAnimationFrame(() => requestAnimationFrame(fitTableToScreen));
+    // 시트 전환 시 실제 페인트 단계별 표시 상태와 배율을 임시 진단합니다.
+    const transitionFrames = [];
+    const captureTransitionFrame = label => {
+      if (!renderedTable || !tableStage) return;
+      const rect = renderedTable.getBoundingClientRect();
+      const ratio = renderedTable.offsetWidth ? rect.width / renderedTable.offsetWidth : 0;
+      transitionFrames.push(label + ":" + getComputedStyle(tableStage).visibility +
+        "/배율" + viewScale.toFixed(2) + "/실제" + Math.round(ratio * 100) + "%");
+    };
+    captureTransitionFrame("삽입");
+    requestAnimationFrame(() => {
+      captureTransitionFrame("1프레임");
+      requestAnimationFrame(() => {
+        fitTableToScreen();
+        captureTransitionFrame("배율적용");
+        requestAnimationFrame(() => {
+          captureTransitionFrame("3프레임");
+          setStatus("시트전환진단(" + loadedScriptVersion + ") · " + transitionFrames.join(" → "));
+        });
+      });
+    });
   }
   function lettersToNumber(letters){let n=0;for(const ch of letters)n=n*26+ch.charCodeAt(0)-64;return n;}
   window.addEventListener("resize", () => requestAnimationFrame(fitTableToScreen));
