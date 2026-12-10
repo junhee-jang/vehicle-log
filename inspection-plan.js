@@ -41,7 +41,7 @@
   let selectedSheet = "";
   let pendingFile = null;
   let excelJsPromise = null;
-  let renderedTable = null, tableStage = null, fitScale = 1, viewScale = 1, zoomLabel = null, scaleInitialized = false;
+  let renderedTable = null, tableStage = null, fitScale = 1, viewScale = 0.35, zoomLabel = null, scaleInitialized = true;
 
   function loadExcelJS() {
     if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
