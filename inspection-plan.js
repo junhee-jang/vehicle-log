@@ -195,7 +195,7 @@
     const colgroup=document.createElement("colgroup");
     const leftWidths=isAll?[29,36,33]:[36,33];
     leftWidths.forEach(w=>{const col=document.createElement("col");col.style.width=w+"px";colgroup.appendChild(col);});
-    dateColumns.forEach(({col:sourceCol})=>{const col=document.createElement("col");col.style.width="29px";colgroup.appendChild(col);});
+    dateColumns.forEach(({col:sourceCol})=>{const col=document.createElement("col");col.style.width="30px";colgroup.appendChild(col);});
     table.appendChild(colgroup);
     const isOffDay = cell => {
       const fill = cell && cell.fill;
