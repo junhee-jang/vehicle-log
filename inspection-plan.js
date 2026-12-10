@@ -42,6 +42,8 @@
   let selectedSheet = "";
   let renderSequence = 0;
   const renderCallTrace = [];
+  const layoutTrace = [];
+  let resizeObserverCount = 0;
   let pendingFile = null;
   let excelJsPromise = null;
   let renderedTable = null, tableStage = null, fitScale = 1, viewScale = 0.35, zoomLabel = null, scaleInitialized = true;
@@ -363,8 +365,11 @@
       if (!renderedTable || !tableStage) return;
       const rect = renderedTable.getBoundingClientRect();
       const ratio = renderedTable.offsetWidth ? rect.width / renderedTable.offsetWidth : 0;
+      const dims = el => el ? Math.round(el.offsetHeight) + "/" + Math.round(el.scrollHeight) + "/" + Math.round(el.clientHeight) : "0/0/0";
       transitionFrames.push(label + ":" + getComputedStyle(tableStage).visibility +
-        "/배율" + viewScale.toFixed(2) + "/실제" + Math.round(ratio * 100) + "%");
+        "/배율" + viewScale.toFixed(2) + "/표" + dims(renderedTable) +
+        "/단계" + dims(tableStage) + "/영역" + dims(sheetHost) +
+        "/실제" + Math.round(ratio * 100) + "%");
     };
     captureTransitionFrame("삽입");
     requestAnimationFrame(() => {
@@ -377,7 +382,9 @@
         requestAnimationFrame(() => {
           if (renderId !== renderSequence) return;
           captureTransitionFrame("3프레임");
-          setStatus("시트전환진단(" + loadedScriptVersion + ") · 호출순서:" + renderCallTrace.join("→") + " · " + transitionFrames.join(" → "));
+          setStatus("시트전환진단(" + loadedScriptVersion + ") · 호출순서:" + renderCallTrace.join("→") +
+            " · 감시:" + resizeObserverCount + "회 · " + transitionFrames.join(" → ") +
+            (layoutTrace.length ? " · 크기변경:" + layoutTrace.slice(-4).join(" | ") : ""));
         });
       });
     });
@@ -386,8 +393,21 @@
   window.addEventListener("resize", () => requestAnimationFrame(fitTableToScreen));
   // 점검계획표 메뉴가 처음 열릴 때 숨김 상태에서 읽어 둔 표도 다시 측정한다.
   if (window.ResizeObserver) {
-    const inspectionResizeObserver = new ResizeObserver(() => {
-      requestAnimationFrame(() => requestAnimationFrame(fitTableToScreen));
+    const inspectionResizeObserver = new ResizeObserver(entries => {
+      resizeObserverCount++;
+      const box = entries[0]?.contentRect;
+      layoutTrace.push("감시" + resizeObserverCount + ":" +
+        (box ? Math.round(box.width) + "x" + Math.round(box.height) : "크기없음") +
+        "/영역" + sheetHost.clientWidth + "x" + sheetHost.clientHeight +
+        "/표" + (renderedTable ? renderedTable.offsetWidth + "x" + renderedTable.offsetHeight : "없음"));
+      if (layoutTrace.length > 12) layoutTrace.shift();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        layoutTrace.push("실행" + resizeObserverCount + "/영역" +
+          sheetHost.clientWidth + "x" + sheetHost.clientHeight +
+          "/표" + (renderedTable ? renderedTable.offsetWidth + "x" + renderedTable.offsetHeight : "없음"));
+        if (layoutTrace.length > 12) layoutTrace.shift();
+        fitTableToScreen();
+      }));
     });
     inspectionResizeObserver.observe(sheetHost);
     if (page) inspectionResizeObserver.observe(page);
