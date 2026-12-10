@@ -40,6 +40,8 @@
   let workbook = null;
   let workbookName = "";
   let selectedSheet = "";
+  let renderSequence = 0;
+  const renderCallTrace = [];
   let pendingFile = null;
   let excelJsPromise = null;
   let renderedTable = null, tableStage = null, fitScale = 1, viewScale = 0.35, zoomLabel = null, scaleInitialized = true;
@@ -207,6 +209,9 @@
     return "monthly";
   }
   function renderSheet(name) {
+    const renderId = ++renderSequence;
+    renderCallTrace.push(name);
+    if (renderCallTrace.length > 12) renderCallTrace.shift();
     selectedSheet=name;
     const sheet=workbook.getWorksheet(name);
     if(!sheet)return;
@@ -363,13 +368,16 @@
     };
     captureTransitionFrame("삽입");
     requestAnimationFrame(() => {
+      if (renderId !== renderSequence) return;
       captureTransitionFrame("1프레임");
       requestAnimationFrame(() => {
+        if (renderId !== renderSequence) return;
         fitTableToScreen();
         captureTransitionFrame("배율적용");
         requestAnimationFrame(() => {
+          if (renderId !== renderSequence) return;
           captureTransitionFrame("3프레임");
-          setStatus("시트전환진단(" + loadedScriptVersion + ") · " + transitionFrames.join(" → "));
+          setStatus("시트전환진단(" + loadedScriptVersion + ") · 호출순서:" + renderCallTrace.join("→") + " · " + transitionFrames.join(" → "));
         });
       });
     });
