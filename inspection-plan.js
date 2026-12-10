@@ -203,6 +203,23 @@
     const tbody=document.createElement("tbody");
     const merges=(sheet.model.merges||[]).map(x=>{const m=x.match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);return m?{start:Number(m[2]),end:Number(m[4]),startCol:lettersToNumber(m[1]),endCol:lettersToNumber(m[3]),col:m[1]}:null;}).filter(Boolean);
     const firstDataRow=6;
+    function branchHasHalfYear(rowNumber) {
+      let start=firstDataRow, end=sheet.rowCount;
+      if(isAll) {
+        const branchGroup=merges.find(m=>m.col==="B"&&m.startCol===2&&m.endCol===2&&m.start<m.end&&rowNumber>=m.start&&rowNumber<=m.end);
+        if(branchGroup){start=branchGroup.start;end=branchGroup.end;}
+      }
+      for(let scanRow=start;scanRow<=end;scanRow++) {
+        const scan=sheet.getRow(scanRow);
+        if(dateColumns.some(({col})=>/□/.test(cellText(scan.getCell(col))))) return true;
+      }
+      return false;
+    }
+    const branchHalfYearCache=new Map();
+    function hasHalfYearForRow(rowNumber) {
+      if(!branchHalfYearCache.has(rowNumber)) branchHalfYearCache.set(rowNumber,branchHasHalfYear(rowNumber));
+      return branchHalfYearCache.get(rowNumber);
+    }
     for(let r=firstDataRow;r<=sheet.rowCount;r++){
       const row=sheet.getRow(r);
       const labelValues=leftColumns.map(c=>cellText(row.getCell(c)));
@@ -236,7 +253,8 @@
         const td=document.createElement("td");
         td.className="inspection-calendar-cell";
         const isHoeinRow = leftColumns.some(letter => /회인/.test(cellText(row.getCell(letter))));
-        if (day === 23 && isHoeinRow) {
+        if (day === 10 && isHoeinRow && !hasHalfYearForRow(r)) {
+          // 반기점검이 없는 지사/시트의 회인 10일 셀에 남는 불필요한 굵은 테두리 제거
           td.style.setProperty("border", "0", "important");
         } else {
           applyCellBorders(td,row.getCell(col));
