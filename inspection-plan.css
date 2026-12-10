@@ -148,4 +148,15 @@
 .inspection-calendar-table .inspection-row-label.inspection-equipment-label{font-size:9px!important;letter-spacing:-.5px}
 
 /* 지사 열 추가 7% 축소 */
-.inspection-calendar-table .inspection-row-label.inspection-branch-label{min-width:30px!important;width:30px!important}
+.inspection-calendar-table .inspection-row-label.inspection-branch-label{min-width:29px!important;width:29px!important}
+
+/* 지사·영업소·설비 및 날짜 열 2.5% 추가 축소 */
+.inspection-calendar-table .inspection-row-label.inspection-branch-label{min-width:29px!important;width:29px!important}
+.inspection-calendar-table .inspection-row-label.inspection-office-label{min-width:36px!important;width:36px!important}
+.inspection-calendar-table .inspection-row-label.inspection-equipment-label{min-width:33px!important;width:33px!important}
+.inspection-calendar-table .inspection-day-head,
+.inspection-calendar-table .inspection-calendar-cell{min-width:29px!important;width:29px!important}
+@media(max-width:560px){
+ .inspection-calendar-table .inspection-day-head,
+ .inspection-calendar-table .inspection-calendar-cell{min-width:21px!important;width:21px!important}
+}
