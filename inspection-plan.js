@@ -141,10 +141,18 @@
   }
   function fitTableToScreen() {
     if (!renderedTable || !tableStage) return;
-    const w = renderedTable.offsetWidth || renderedTable.scrollWidth || 1;
-    const h = renderedTable.offsetHeight || renderedTable.scrollHeight || 1;
-    fitScale = Math.min(1, Math.max(1, sheetHost.clientHeight - 2) / h);
-    if (!scaleInitialized) { viewScale = fitScale; scaleInitialized = true; }
+    // 메뉴가 숨겨진 상태에서 엑셀을 먼저 읽으면 크기가 0으로 측정된다.
+    // 실제 화면에 표시된 뒤에만 최초 배율을 계산한다.
+    const hostWidth = sheetHost.clientWidth;
+    const hostHeight = sheetHost.clientHeight;
+    const w = renderedTable.offsetWidth || renderedTable.scrollWidth;
+    const h = renderedTable.offsetHeight || renderedTable.scrollHeight;
+    if (!hostWidth || !hostHeight || !w || !h) return;
+    fitScale = Math.min(1, (hostHeight - 2) / h);
+    if (!scaleInitialized) {
+      viewScale = fitScale;
+      scaleInitialized = true;
+    }
     applyTableScale();
   }
   function cellText(cell) {
@@ -297,10 +305,19 @@
     renderedTable=wrap;
     ensureZoomControls();
     sheetHost.scrollTop=0;sheetHost.scrollLeft=0;
-    requestAnimationFrame(fitTableToScreen);
+    // DOM 삽입 및 모바일 레이아웃 계산이 끝난 다음 최초 배율을 적용한다.
+    requestAnimationFrame(() => requestAnimationFrame(fitTableToScreen));
   }
   function lettersToNumber(letters){let n=0;for(const ch of letters)n=n*26+ch.charCodeAt(0)-64;return n;}
   window.addEventListener("resize", () => requestAnimationFrame(fitTableToScreen));
+  // 점검계획표 메뉴가 처음 열릴 때 숨김 상태에서 읽어 둔 표도 다시 측정한다.
+  if (window.ResizeObserver) {
+    const inspectionResizeObserver = new ResizeObserver(() => {
+      requestAnimationFrame(() => requestAnimationFrame(fitTableToScreen));
+    });
+    inspectionResizeObserver.observe(sheetHost);
+    if (page) inspectionResizeObserver.observe(page);
+  }
   function showWorkbook(wb, name) {
     workbook=wb; workbookName=name; selectedSheet=wb.worksheets[0]?.name || "";
     tabs.replaceChildren();
