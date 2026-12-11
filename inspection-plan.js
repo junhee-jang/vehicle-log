@@ -44,6 +44,176 @@
   let excelJsPromise = null;
   let renderedTable = null, tableStage = null, fitScale = 1, viewScale = 0.35, zoomLabel = null, scaleInitialized = true;
 
+  let currentPlanMonth = "";
+  let currentPlanRecord = null;
+  let pendingMonth = "";
+  let pendingRecord = null;
+  let monthLoadSequence = 0;
+
+  const monthControls = document.createElement("div");
+  monthControls.className = "inspection-month-controls";
+  const monthLabel = document.createElement("label");
+  monthLabel.htmlFor = "inspectionPlanMonth";
+  monthLabel.textContent = "자료 월";
+  const monthInput = document.createElement("input");
+  monthInput.type = "month";
+  monthInput.id = "inspectionPlanMonth";
+  monthInput.setAttribute("aria-label", "불러올 점검계획표 연월");
+  const monthLoadButton = document.createElement("button");
+  monthLoadButton.type = "button";
+  monthLoadButton.className = "inspection-month-load";
+  monthLoadButton.textContent = "선택 월 불러오기";
+  const monthInfo = document.createElement("span");
+  monthInfo.className = "inspection-month-info";
+  monthInfo.setAttribute("aria-live", "polite");
+  monthControls.append(monthLabel, monthInput, monthLoadButton, monthInfo);
+  uploadButton.parentNode.insertBefore(monthControls, uploadButton);
+
+  const monthStyle = document.createElement("style");
+  monthStyle.textContent = `
+    .inspection-month-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;padding:11px 12px;border:1px solid #303947;border-radius:11px;background:#1b2029}
+    .inspection-month-controls label{color:#cbd5e1;font-size:13px;font-weight:700;white-space:nowrap}
+    .inspection-month-controls input{width:145px;min-width:0;min-height:38px;padding:6px 8px;border:1px solid #465365;border-radius:8px;background:#111821;color:#f2f5f8;font-size:14px}
+    .inspection-month-controls button{min-height:38px;padding:7px 12px;border:1px solid #465365;border-radius:8px;background:#303945;color:#f2f5f8;font-size:12px;font-weight:700}
+    .inspection-month-info{flex:1 1 100%;min-width:0;color:#9eacbc;font-size:11px;line-height:1.4}
+    .inspection-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    @media(min-width:600px){.inspection-month-info{flex-basis:auto}}
+  `;
+  document.head.appendChild(monthStyle);
+
+  const currentLocalMonth = () => {
+    const now = new Date();
+    return now.getFullYear() + "-" + String(now.getMonth()+1).padStart(2,"0");
+  };
+  const validMonth = value => /^\\d{4}-(0[1-9]|1[0-2])$/.test(String(value||""));
+  const monthDate = value => value + "-01";
+  const monthStorageKey = teamId => "inspectionPlanLastMonth:" + teamId;
+  function getPlanContext() {
+    const context = window.vehicleWeightContext;
+    if (!context?.client || !context?.teamId || !context?.userId) {
+      throw new Error("로그인 또는 팀 정보를 확인한 뒤 다시 시도해 주세요.");
+    }
+    return { client: context.client, teamId: context.teamId, userId: context.userId };
+  }
+  function rememberMonth(month, teamId) {
+    if (validMonth(month) && teamId) {
+      try { localStorage.setItem(monthStorageKey(teamId), month); } catch (_) {}
+    }
+  }
+  function clearDisplayedWorkbook(message) {
+    workbook = null; workbookName = ""; selectedSheet = "";
+    currentPlanRecord = null;
+    renderedTable = null; tableStage = null;
+    tabs.replaceChildren();
+    sheetHost.innerHTML = '<div class="inspection-sheet-placeholder">선택한 월의 엑셀 파일을 업로드하면 여기에 표시됩니다.</div>';
+    document.getElementById("inspectionPlanZoom")?.remove();
+    if (message) setStatus(message);
+  }
+  async function getSavedPlan(month) {
+    const {client,teamId}=getPlanContext();
+    const {data,error}=await client.from("inspection_plan_months")
+      .select("id,team_id,plan_month,file_path,file_name,file_size_bytes,created_by,updated_at")
+      .eq("team_id",teamId).eq("plan_month",monthDate(month)).maybeSingle();
+    if(error) throw error;
+    return data || null;
+  }
+  async function loadSavedMonth(month) {
+    if(!validMonth(month)) { setStatus("불러올 연월을 선택해 주세요.",true); return; }
+    const request=++monthLoadSequence;
+    monthInput.value=month;
+    currentPlanMonth=month;
+    let context;
+    try {
+      context=getPlanContext();
+      rememberMonth(month,context.teamId);
+      setStatus(month.replace("-",".")+" 점검계획표를 확인하고 있습니다...");
+      const record=await getSavedPlan(month);
+      if(request!==monthLoadSequence)return;
+      if(!record) {
+        clearDisplayedWorkbook(month.replace("-",".")+" 자료가 없습니다. 해당 월에 받을 엑셀 파일을 업로드해 주세요.");
+        currentPlanMonth=month;
+        monthInfo.textContent="저장된 자료 없음 · 선택한 월에 새 엑셀을 업로드할 수 있습니다.";
+        return;
+      }
+      const {data:blob,error:downloadError}=await context.client.storage.from("inspection-plans").download(record.file_path);
+      if(downloadError) throw downloadError;
+      if(request!==monthLoadSequence)return;
+      const ExcelJS=await loadExcelJS();
+      const wb=new ExcelJS.Workbook();
+      await wb.xlsx.load(await blob.arrayBuffer());
+      if(!wb.worksheets.length) throw new Error("저장된 엑셀 파일에서 시트를 찾을 수 없습니다.");
+      currentPlanRecord=record;
+      currentPlanMonth=month;
+      showWorkbook(wb,record.file_name);
+      monthInfo.textContent=month.replace("-",".")+" 자료 · "+record.file_name+" · 마지막 저장 "+new Date(record.updated_at).toLocaleString("ko-KR");
+    } catch(error) {
+      if(request!==monthLoadSequence)return;
+      setStatus((error.message||"점검계획표를 불러오지 못했습니다.")+" · 기존 저장 자료는 유지됩니다.",true);
+    }
+  }
+  async function initializeMonthSelection() {
+    try {
+      const {client,teamId}=getPlanContext();
+      let preferred="";
+      try { preferred=localStorage.getItem(monthStorageKey(teamId))||""; } catch (_) {}
+      if(!validMonth(preferred)) {
+        const {data,error}=await client.from("inspection_plan_months")
+          .select("plan_month").eq("team_id",teamId).order("plan_month",{ascending:false}).limit(1);
+        if(error) throw error;
+        if(data?.[0]?.plan_month) preferred=String(data[0].plan_month).slice(0,7);
+      }
+      if(!validMonth(preferred)) preferred=currentLocalMonth();
+      await loadSavedMonth(preferred);
+    } catch(error) {
+      setStatus(error.message||"점검계획표 저장 자료를 확인하지 못했습니다.",true);
+    }
+  }
+  async function saveUploadedFile(file, month, existingRecord) {
+    if(!validMonth(month)) throw new Error("저장할 연월을 먼저 선택해 주세요.");
+    const {client,teamId,userId}=getPlanContext();
+    setStatus(month.replace("-",".")+" 엑셀 파일을 확인하고 저장하고 있습니다...");
+    const ExcelJS=await loadExcelJS();
+    const wb=new ExcelJS.Workbook();
+    await wb.xlsx.load(await file.arrayBuffer());
+    if(!wb.worksheets.length) throw new Error("엑셀 시트를 찾을 수 없습니다.");
+
+    const safeName=(file.name||"inspection-plan.xlsx").replace(/[^0-9A-Za-z가-힣._-]/g,"_").slice(-100)||"inspection-plan.xlsx";
+    const filePath=teamId+"/"+month+"/"+Date.now()+"-"+safeName;
+    const {error:uploadError}=await client.storage.from("inspection-plans").upload(filePath,file,{
+      contentType:file.type||"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      upsert:false
+    });
+    if(uploadError) throw uploadError;
+
+    const payload={
+      team_id:teamId,
+      plan_month:monthDate(month),
+      file_path:filePath,
+      file_name:file.name||safeName,
+      file_size_bytes:file.size||0,
+      created_by:existingRecord?.created_by||userId,
+      updated_by:userId,
+      updated_at:new Date().toISOString()
+    };
+    const {data:record,error:saveError}=await client.from("inspection_plan_months")
+      .upsert(payload,{onConflict:"team_id,plan_month"}).select().single();
+    if(saveError) {
+      await client.storage.from("inspection-plans").remove([filePath]).catch(()=>{});
+      throw saveError;
+    }
+    if(existingRecord?.file_path && existingRecord.file_path!==filePath) {
+      const {error:removeError}=await client.storage.from("inspection-plans").remove([existingRecord.file_path]);
+      if(removeError) monthInfo.textContent="저장은 완료됐지만 이전 파일 정리는 나중에 다시 확인해야 합니다.";
+    }
+    currentPlanMonth=month;
+    currentPlanRecord=record;
+    monthInput.value=month;
+    rememberMonth(month,teamId);
+    showWorkbook(wb,file.name||safeName);
+    monthInfo.textContent=month.replace("-",".")+" 자료 저장 완료 · "+(file.name||safeName);
+    setStatus(month.replace("-",".")+" 점검계획표 저장 및 불러오기 완료 · 시트 "+wb.worksheets.length+"개");
+  }
+
   function loadExcelJS() {
     if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
     if (!excelJsPromise) {
@@ -402,40 +572,50 @@
     if(selectedSheet) renderSheet(selectedSheet);
     setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개");
   }
-  async function readFile(file) {
-    try {
-      setStatus("엑셀 파일을 읽고 있습니다...");
-      const ExcelJS=await loadExcelJS();
-      const wb=new ExcelJS.Workbook();
-      await wb.xlsx.load(await file.arrayBuffer());
-      if(!wb.worksheets.length) throw new Error("엑셀 시트를 찾을 수 없습니다.");
-      showWorkbook(wb,file.name);
-    } catch(error) {
-      setStatus(error.message || "엑셀 파일을 읽지 못했습니다.",true);
-    }
-  }
-  uploadButton.addEventListener("click",()=>fileInput.click());
-  fileInput.addEventListener("change",()=>{
-    const file=fileInput.files?.[0]; if(!file)return;
-    if(workbook){
-      pendingFile=file;
-      replaceDialog.showModal();
-    } else readFile(file);
-    fileInput.value="";
+  monthLoadButton.addEventListener("click",()=>loadSavedMonth(monthInput.value));
+  uploadButton.addEventListener("click",()=>{
+    if(!validMonth(monthInput.value)) monthInput.value=currentPlanMonth||currentLocalMonth();
+    fileInput.click();
   });
-  replaceCancel.addEventListener("click",()=>{pendingFile=null;replaceDialog.close();});
+  fileInput.addEventListener("change",async()=>{
+    const file=fileInput.files?.[0]; if(!file)return;
+    const month=validMonth(monthInput.value)?monthInput.value:currentLocalMonth();
+    monthInput.value=month;
+    try {
+      const existing=await getSavedPlan(month);
+      pendingFile=file; pendingMonth=month; pendingRecord=existing;
+      if(existing) replaceDialog.showModal();
+      else {
+        await saveUploadedFile(file,month,null);
+        pendingFile=null; pendingMonth=""; pendingRecord=null;
+      }
+    } catch(error) {
+      setStatus(error.message||"엑셀 파일을 저장하지 못했습니다.",true);
+    } finally {
+      fileInput.value="";
+    }
+  });
+  replaceCancel.addEventListener("click",()=>{
+    pendingFile=null;pendingMonth="";pendingRecord=null;replaceDialog.close();
+  });
   replaceConfirm.addEventListener("click",async()=>{
     replaceDialog.close();
-    const file=pendingFile;pendingFile=null;
-    if(!file)return;
-    workbook=null;workbookName="";selectedSheet="";
-    tabs.replaceChildren();sheetHost.innerHTML='<div class="inspection-sheet-placeholder">새 엑셀 파일을 불러오는 중입니다.</div>';
-    await readFile(file);
+    const file=pendingFile,month=pendingMonth,existing=pendingRecord;
+    pendingFile=null;pendingMonth="";pendingRecord=null;
+    if(!file||!month)return;
+    replaceConfirm.disabled=true;
+    try { await saveUploadedFile(file,month,existing); }
+    catch(error) { setStatus((error.message||"새 엑셀 파일로 교체하지 못했습니다.")+" · 기존 저장 자료는 유지됩니다.",true); }
+    finally { replaceConfirm.disabled=false; }
   });
   backButton.addEventListener("click",()=>window.vehicleWeightContext?.returnHome?.());
-  window.inspectionPlanOpen=()=>{
-    if(!workbook) setStatus("월말에 받은 점검계획표 엑셀 파일을 업로드해 주세요.");
+  window.inspectionPlanOpen=async()=>{
+    if(!monthInput.value) await initializeMonthSelection();
+    else await loadSavedMonth(monthInput.value);
   };
-  window.inspectionPlanReset=()=>{workbook=null;renderedTable=null;tableStage=null;tabs.replaceChildren();sheetHost.innerHTML='<div class="inspection-sheet-placeholder">엑셀 파일을 업로드하면 원본 시트가 여기에 표시됩니다.</div>';document.getElementById("inspectionPlanZoom")?.remove();setStatus("불러온 엑셀 파일이 없습니다.");};
-  setStatus("월말에 받은 점검계획표 엑셀 파일을 업로드해 주세요.");
+  window.inspectionPlanReset=()=>{
+    clearDisplayedWorkbook("화면에서 불러온 엑셀 파일을 닫았습니다. 저장 자료는 유지됩니다.");
+  };
+  monthInput.value=currentLocalMonth();
+  setStatus("연·월을 선택해 저장된 점검계획표를 불러오거나 새 엑셀을 업로드해 주세요.");
 })();
