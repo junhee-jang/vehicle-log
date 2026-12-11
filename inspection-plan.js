@@ -1,5 +1,4 @@
 (() => {
-  const loadedScriptVersion = document.currentScript?.src?.split("?").pop() || "버전 확인 불가";
   const $ = id => document.getElementById(id);
   const page = $("inspectionPlanPage");
   if (!page) return;
@@ -41,9 +40,6 @@
   let workbookName = "";
   let selectedSheet = "";
   let renderSequence = 0;
-  const renderCallTrace = [];
-  const layoutTrace = [];
-  let resizeObserverCount = 0;
   let pendingFile = null;
   let excelJsPromise = null;
   let renderedTable = null, tableStage = null, fitScale = 1, viewScale = 0.35, zoomLabel = null, scaleInitialized = true;
@@ -212,8 +208,6 @@
   }
   function renderSheet(name) {
     const renderId = ++renderSequence;
-    renderCallTrace.push(name);
-    if (renderCallTrace.length > 12) renderCallTrace.shift();
     selectedSheet=name;
     const sheet=workbook.getWorksheet(name);
     if(!sheet)return;
@@ -366,18 +360,6 @@
     tableStage=nextStage;
     renderedTable=wrap;
     ensureZoomControls();
-    const transitionFrames = [];
-    const captureTransitionFrame = label => {
-      if (!renderedTable || !tableStage) return;
-      const rect = renderedTable.getBoundingClientRect();
-      const ratio = renderedTable.offsetWidth ? rect.width / renderedTable.offsetWidth : 0;
-      const dims = el => el ? Math.round(el.offsetHeight) + "/" + Math.round(el.scrollHeight) + "/" + Math.round(el.clientHeight) : "0/0/0";
-      transitionFrames.push(label + ":" + getComputedStyle(tableStage).visibility +
-        "/배율" + viewScale.toFixed(2) + "/표" + dims(renderedTable) +
-        "/단계" + dims(tableStage) + "/영역" + dims(sheetHost) +
-        "/실제" + Math.round(ratio * 100) + "%");
-    };
-    captureTransitionFrame("준비");
     requestAnimationFrame(() => {
       if (renderId !== renderSequence) {
         nextStage.remove();
@@ -388,35 +370,14 @@
       if (previousStage && previousStage !== nextStage) previousStage.remove();
       sheetHost.scrollTop=0;
       sheetHost.scrollLeft=0;
-      captureTransitionFrame("교체완료");
-      requestAnimationFrame(() => {
-        if (renderId !== renderSequence) return;
-        captureTransitionFrame("다음프레임");
-        setStatus("시트전환진단(" + loadedScriptVersion + ") · 호출순서:" + renderCallTrace.join("→") +
-          " · 감시:" + resizeObserverCount + "회 · " + transitionFrames.join(" → ") +
-          (layoutTrace.length ? " · 크기변경:" + layoutTrace.slice(-4).join(" | ") : ""));
-      });
     });
   }
   function lettersToNumber(letters){let n=0;for(const ch of letters)n=n*26+ch.charCodeAt(0)-64;return n;}
   window.addEventListener("resize", () => requestAnimationFrame(fitTableToScreen));
   // 점검계획표 메뉴가 처음 열릴 때 숨김 상태에서 읽어 둔 표도 다시 측정한다.
   if (window.ResizeObserver) {
-    const inspectionResizeObserver = new ResizeObserver(entries => {
-      resizeObserverCount++;
-      const box = entries[0]?.contentRect;
-      layoutTrace.push("감시" + resizeObserverCount + ":" +
-        (box ? Math.round(box.width) + "x" + Math.round(box.height) : "크기없음") +
-        "/영역" + sheetHost.clientWidth + "x" + sheetHost.clientHeight +
-        "/표" + (renderedTable ? renderedTable.offsetWidth + "x" + renderedTable.offsetHeight : "없음"));
-      if (layoutTrace.length > 12) layoutTrace.shift();
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        layoutTrace.push("실행" + resizeObserverCount + "/영역" +
-          sheetHost.clientWidth + "x" + sheetHost.clientHeight +
-          "/표" + (renderedTable ? renderedTable.offsetWidth + "x" + renderedTable.offsetHeight : "없음"));
-        if (layoutTrace.length > 12) layoutTrace.shift();
-        fitTableToScreen();
-      }));
+    const inspectionResizeObserver = new ResizeObserver(() => {
+      requestAnimationFrame(() => requestAnimationFrame(fitTableToScreen));
     });
     inspectionResizeObserver.observe(sheetHost);
     if (page) inspectionResizeObserver.observe(page);
