@@ -449,9 +449,17 @@
       try{await persistEditedWorkbook(currentWorkbook);}
       catch(saveError){await client.from("inspection_plan_change_history").delete().eq("id",history.id);throw saveError;}
       historyRecords=[...historyRecords,history];pendingCells=nextPending;selectedCell=null;
-      const keepSheet=selectedSheet;showWorkbook(currentWorkbook,workbookName);if(keepSheet&&sheetNames().includes(keepSheet))renderSheet(keepSheet);
+      // 이동 후에는 showWorkbook()을 호출하지 않습니다.
+      // showWorkbook() 자체가 첫 시트를 렌더링하므로 이어서 renderSheet()를 호출하면
+      // 두 번의 비동기 렌더가 겹쳐 이전 stage가 정리되지 않고 표가 누적될 수 있습니다.
+      // 현재 Workbook과 탭을 유지한 채 선택 중인 시트만 한 번 다시 그립니다.
+      workbook=currentWorkbook;
       originalWorkbook=originalWorkbook||currentWorkbook;
-      historyButton.disabled=false;undoButton.disabled=false;
+      historyView=false;
+      historyButton.textContent="변경이력 보기";
+      if(!sheetNames().includes(selectedSheet)) selectedSheet=currentWorkbook.worksheets[0]?.name||"";
+      if(selectedSheet) renderSheet(selectedSheet);
+      updateActionButtons();
       setStatus(sourceItem.day+"일 → "+targetItem.day+"일 일정 이동 완료"+(nextPending.length?" · 배정 필요 "+nextPending.length+"건":""));
     }catch(error){
       restoreCell(source,beforeSource);restoreCell(target,beforeTarget);
