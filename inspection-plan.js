@@ -70,13 +70,13 @@
 
   const monthStyle = document.createElement("style");
   monthStyle.textContent = `
-    .inspection-month-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin:0 0 10px;padding:11px 12px;border:1px solid #303947;border-radius:11px;background:#1b2029;min-width:0}
+    .inspection-month-controls{display:grid;grid-template-columns:auto 138px minmax(0,1fr);align-items:center;gap:8px;margin:0 0 10px;padding:11px 12px;border:1px solid #303947;border-radius:11px;background:#1b2029;min-width:0}
     .inspection-month-controls label{color:#cbd5e1;font-size:13px;font-weight:700;white-space:nowrap}
-    .inspection-month-controls input[type="month"]{width:138px;min-width:0;min-height:38px;padding:6px 6px;border:1px solid #465365;border-radius:8px;background:#111821;color:#f2f5f8;font-size:14px}
-    .inspection-month-controls .inspection-upload{margin-left:auto;flex:0 0 auto;min-height:38px;padding:7px 11px;white-space:nowrap}
+    .inspection-month-controls input[type="month"]{width:100%;min-width:0;min-height:38px;padding:6px 6px;border:1px solid #465365;border-radius:8px;background:#111821;color:#f2f5f8;font-size:14px}
+    .inspection-month-controls .inspection-upload{grid-column:3;justify-self:end;min-height:38px;padding:7px 11px;white-space:nowrap}
     .inspection-month-controls .inspection-file-input{display:none}
-    .inspection-month-info{flex:1 1 100%;min-width:0;color:#9eacbc;font-size:11px;line-height:1.4}
-    @media(max-width:390px){.inspection-month-controls{gap:6px;padding:9px 8px}.inspection-month-controls label{font-size:12px}.inspection-month-controls input[type="month"]{width:131px;font-size:12px}.inspection-month-controls .inspection-upload{padding:7px 8px;font-size:11px}}
+    .inspection-month-info{grid-column:1/-1;min-width:0;color:#9eacbc;font-size:11px;line-height:1.4}
+    @media(max-width:390px){.inspection-month-controls{grid-template-columns:auto 131px minmax(0,1fr);gap:6px;padding:9px 8px}.inspection-month-controls label{font-size:12px}.inspection-month-controls input[type="month"]{font-size:12px}.inspection-month-controls .inspection-upload{padding:7px 8px;font-size:11px}}
   `;
   document.head.appendChild(monthStyle);
 
