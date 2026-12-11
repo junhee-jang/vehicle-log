@@ -174,12 +174,13 @@
       const ExcelJS=await loadExcelJS();
       const originalWb=new ExcelJS.Workbook();
       await originalWb.xlsx.load(await originalBlob.arrayBuffer());
-      let editedWb=originalWb;
+      const editedWb=new ExcelJS.Workbook();
       if(record.edited_file_path){
         const {data:editedBlob,error:editedError}=await context.client.storage.from("inspection-plans").download(record.edited_file_path);
         if(editedError) throw editedError;
-        editedWb=new ExcelJS.Workbook();
         await editedWb.xlsx.load(await editedBlob.arrayBuffer());
+      }else{
+        await editedWb.xlsx.load(await originalBlob.arrayBuffer());
       }
       if(request!==monthLoadSequence)return;
       if(!editedWb.worksheets.length) throw new Error("저장된 엑셀 파일에서 시트를 찾을 수 없습니다.");
