@@ -417,12 +417,12 @@
         if(!mirrorTargetCol)throw new Error("연결된 지사 시트에서 이동 날짜 열을 찾지 못했습니다.");
         const mirrorTarget=counterpart.sheet.getRow(counterpart.row).getCell(mirrorTargetCol);
         if(cellText(mirrorTarget))throw new Error("연결된 지사 시트의 이동 날짜 칸에 다른 일정이 있어 안전하게 이동할 수 없습니다.");
+        const mirrorSourceDay=scheduleCellsForDay(counterpart.sheet,sourceItem.day);
+        const mirrorTargetDay=scheduleCellsForDay(counterpart.sheet,targetItem.day);
         mirrorState={sheet_name:counterpart.sheet.name,row:counterpart.row,source_col:counterpart.sourceCol,target_col:mirrorTargetCol,
           source_before:snapshotCell(mirrorSource),target_before:snapshotCell(mirrorTarget)};
         mirrorTarget.value=cloneValue(mirrorSource.value);mirrorTarget.style=cloneValue(mirrorSource.style||{});mirrorTarget.numFmt=mirrorSource.numFmt;mirrorSource.value=null;
         mirrorState.source_after=snapshotCell(mirrorSource);mirrorState.target_after=snapshotCell(mirrorTarget);
-        const mirrorSourceDay=scheduleCellsForDay(counterpart.sheet,sourceItem.day);
-        const mirrorTargetDay=scheduleCellsForDay(counterpart.sheet,targetItem.day);
         if(mirrorSourceDay.length===2)mirrorSourceDay.filter(x=>!(x.row===counterpart.row&&x.col===counterpart.sourceCol)).forEach(x=>addPending(nextPending,x));
         mirrorTargetDay.forEach(x=>addPending(nextPending,x));
       }
