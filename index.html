@@ -3540,6 +3540,9 @@
         // 차량 데이터 초기화가 끝난 뒤 차량제원 기록을 다시 조회합니다.
         if (getResumeAppScreen() === "vehicle-weight" && typeof window.vehicleWeightOpen === "function") {
           await window.vehicleWeightOpen();
+        } else if (getResumeAppScreen() === "inspection-plan" && typeof window.inspectionPlanOpen === "function") {
+          // 점검계획표는 팀 정보가 준비된 뒤에 저장된 월별 엑셀과 편집본을 다시 불러옵니다.
+          await window.inspectionPlanOpen();
         }
       } catch (error) {
         console.error("차량 데이터 초기화 실패", { stage: initStage, error });
