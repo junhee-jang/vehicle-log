@@ -813,7 +813,7 @@
           if(/기술\s*직무\s*교육/.test(value))td.classList.add("inspection-technical-cell");
           td.appendChild(chip);
         }
-        if(pendingCells.some(x=>x.sheet_name===name&&Number(x.row)===r&&Number(x.col)===col)){
+        if(!historyView&&pendingCells.some(x=>x.sheet_name===name&&Number(x.row)===r&&Number(x.col)===col)){
           const tag=document.createElement("span");
           tag.className="inspection-pending-tag";
           tag.textContent="배정 필요";
