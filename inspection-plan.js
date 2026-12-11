@@ -291,7 +291,7 @@
   function activeHistory(){return historyRecords.filter(x=>!x.is_undone);}
   function updateActionButtons(){
     historyButton.disabled=!historyRecords.length;
-    undoButton.disabled=!activeHistory().length||moveBusy;
+    undoButton.disabled=!activeHistory().length||moveBusy||historyView;
     uploadButton.classList.toggle("is-loaded",!!currentWorkbook);
   }
   function scheduleCellsForDay(sheet,day){
@@ -437,8 +437,8 @@
       const to=wrap.querySelector('[data-source-row="'+rec.source_row+'"][data-source-col="'+rec.target_col+'"]');
       if(!from||!to)return;
       const a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),base=wrap.getBoundingClientRect();
-      const x1=a.left+a.width/2-base.left,y1=a.top+a.height/2-base.top;
-      const x2=b.left+b.width/2-base.left,y2=b.top+b.height/2-base.top;
+      const x1=(a.left+a.width/2-base.left)/Math.max(.01,viewScale),y1=(a.top+a.height/2-base.top)/Math.max(.01,viewScale);
+      const x2=(b.left+b.width/2-base.left)/Math.max(.01,viewScale),y2=(b.top+b.height/2-base.top)/Math.max(.01,viewScale);
       const path=document.createElementNS("http://www.w3.org/2000/svg","path");
       path.setAttribute("d","M"+x1+" "+y1+" Q"+((x1+x2)/2)+" "+(Math.min(y1,y2)-18)+" "+x2+" "+y2);
       path.setAttribute("marker-end","url(#inspectionArrowHead)");
@@ -829,6 +829,7 @@
     historyView=!historyView;
     workbook=historyView?originalWorkbook:currentWorkbook;
     historyButton.textContent=historyView?"현재 일정 보기":"변경이력 보기";
+    updateActionButtons();
     setStatus(historyView?"원본 자료에 일정 이동 경로를 표시하고 있습니다.":"변경된 일정표를 표시합니다.");
     renderSheet(selectedSheet||workbook.worksheets[0]?.name);
   });
