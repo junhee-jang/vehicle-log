@@ -37,6 +37,13 @@
   const replaceCancel = $("inspectionPlanReplaceCancel");
   const replaceConfirm = $("inspectionPlanReplaceConfirm");
   let workbook = null;
+  let currentWorkbook = null;
+  let originalWorkbook = null;
+  let historyView = false;
+  let historyRecords = [];
+  let pendingCells = [];
+  let selectedCell = null;
+  let moveBusy = false;
   let workbookName = "";
   let selectedSheet = "";
   let renderSequence = 0;
@@ -60,23 +67,47 @@
   monthInput.type = "month";
   monthInput.id = "inspectionPlanMonth";
   monthInput.setAttribute("aria-label", "점검 월 연도와 월");
+  const actionGroup = document.createElement("div");
+  actionGroup.className = "inspection-month-actions";
+  const historyButton = document.createElement("button");
+  historyButton.type = "button";
+  historyButton.className = "inspection-history-button";
+  historyButton.textContent = "변경이력 보기";
+  historyButton.disabled = true;
+  const undoButton = document.createElement("button");
+  undoButton.type = "button";
+  undoButton.className = "inspection-undo-button";
+  undoButton.textContent = "되돌리기";
+  undoButton.disabled = true;
+  actionGroup.append(uploadButton, historyButton, undoButton);
   const monthInfo = document.createElement("span");
   monthInfo.className = "inspection-month-info";
   monthInfo.setAttribute("aria-live", "polite");
   const uploadActions = uploadButton.parentNode;
-  monthControls.append(monthLabel, monthInput, uploadButton, fileInput, monthInfo);
+  monthControls.append(monthLabel, monthInput, actionGroup, fileInput, monthInfo);
   uploadActions.remove();
   page.insertBefore(monthControls, status);
 
   const monthStyle = document.createElement("style");
   monthStyle.textContent = `
-    .inspection-month-controls{display:grid;grid-template-columns:auto 138px minmax(0,1fr);align-items:center;gap:8px;margin:0 0 10px;padding:11px 12px;border:1px solid #303947;border-radius:11px;background:#1b2029;min-width:0}
+    .inspection-month-controls{display:grid;grid-template-columns:auto 124px minmax(0,1fr);align-items:center;gap:8px;margin:0 0 10px;padding:11px 12px;border:1px solid #303947;border-radius:11px;background:#1b2029;min-width:0}
     .inspection-month-controls label{color:#cbd5e1;font-size:13px;font-weight:700;white-space:nowrap}
     .inspection-month-controls input[type="month"]{width:100%;min-width:0;min-height:38px;padding:6px 6px;border:1px solid #465365;border-radius:8px;background:#111821;color:#f2f5f8;font-size:14px}
-    .inspection-month-controls .inspection-upload{grid-column:3;justify-self:end;min-height:38px;padding:7px 11px;white-space:nowrap}
+    .inspection-month-actions{grid-column:3;display:flex;justify-content:flex-end;align-items:center;gap:5px;min-width:0}
+    .inspection-month-actions button{min-height:38px;padding:7px 9px;border:1px solid #526173;border-radius:8px;font-size:11px;font-weight:700;white-space:nowrap}
+    .inspection-month-controls .inspection-upload{background:#16865f;border-color:#20a879;color:#fff}
+    .inspection-month-controls .inspection-upload.is-loaded{background:#3a424e;border-color:#586273;color:#d4dbe4}
+    .inspection-history-button,.inspection-undo-button{background:#293341;color:#e8edf3}
+    .inspection-month-actions button:disabled{opacity:.42}
     .inspection-month-controls .inspection-file-input{display:none}
     .inspection-month-info{grid-column:1/-1;min-width:0;color:#9eacbc;font-size:11px;line-height:1.4}
-    @media(max-width:390px){.inspection-month-controls{grid-template-columns:auto 131px minmax(0,1fr);gap:6px;padding:9px 8px}.inspection-month-controls label{font-size:12px}.inspection-month-controls input[type="month"]{font-size:12px}.inspection-month-controls .inspection-upload{padding:7px 8px;font-size:11px}}
+    .inspection-calendar-cell{position:relative;cursor:pointer}
+    .inspection-calendar-cell.inspection-cell-selected{outline:3px solid #42a5f5!important;outline-offset:-3px;background-color:#dceeff!important}
+    .inspection-pending-tag{display:block;margin-top:2px;padding:1px 2px;border-radius:3px;background:#b4232e;color:#fff;font-size:8px;font-weight:800;line-height:1.25;white-space:nowrap}
+    .inspection-history-arrows{position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:5}
+    .inspection-history-arrows path{fill:none;stroke:#e12636;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+    .inspection-history-arrows path.undone{stroke:#9299a3;stroke-dasharray:4 4}
+    @media(max-width:390px){.inspection-month-controls{grid-template-columns:auto 118px minmax(0,1fr);gap:6px;padding:9px 8px}.inspection-month-controls label{font-size:12px}.inspection-month-controls input[type="month"]{font-size:12px}.inspection-month-actions{gap:3px}.inspection-month-actions button{padding:7px 5px;font-size:9px}}
   `;
   document.head.appendChild(monthStyle);
 
@@ -100,8 +131,12 @@
     }
   }
   function clearDisplayedWorkbook(message) {
-    workbook = null; workbookName = ""; selectedSheet = "";
+    workbook = null; currentWorkbook = null; originalWorkbook = null; historyView = false;
+    historyRecords = []; pendingCells = []; selectedCell = null;
+    workbookName = ""; selectedSheet = "";
     currentPlanRecord = null;
+    historyButton.disabled = true; undoButton.disabled = true;
+    uploadButton.classList.remove("is-loaded");
     renderedTable = null; tableStage = null;
     tabs.replaceChildren();
     sheetHost.innerHTML = '<div class="inspection-sheet-placeholder">선택한 월의 엑셀 파일을 업로드하면 여기에 표시됩니다.</div>';
@@ -111,7 +146,7 @@
   async function getSavedPlan(month) {
     const {client,teamId}=getPlanContext();
     const {data,error}=await client.from("inspection_plan_months")
-      .select("id,team_id,plan_month,file_path,file_name,file_size_bytes,created_by,updated_at")
+      .select("id,team_id,plan_month,file_path,edited_file_path,file_name,file_size_bytes,created_by,updated_at")
       .eq("team_id",teamId).eq("plan_month",monthDate(month)).maybeSingle();
     if(error) throw error;
     return data || null;
@@ -134,16 +169,36 @@
         monthInfo.textContent="저장된 자료 없음 · 선택한 월에 새 엑셀을 업로드할 수 있습니다.";
         return;
       }
-      const {data:blob,error:downloadError}=await context.client.storage.from("inspection-plans").download(record.file_path);
-      if(downloadError) throw downloadError;
-      if(request!==monthLoadSequence)return;
+      const {data:originalBlob,error:originalError}=await context.client.storage.from("inspection-plans").download(record.file_path);
+      if(originalError) throw originalError;
       const ExcelJS=await loadExcelJS();
-      const wb=new ExcelJS.Workbook();
-      await wb.xlsx.load(await blob.arrayBuffer());
-      if(!wb.worksheets.length) throw new Error("저장된 엑셀 파일에서 시트를 찾을 수 없습니다.");
+      const originalWb=new ExcelJS.Workbook();
+      await originalWb.xlsx.load(await originalBlob.arrayBuffer());
+      let editedWb=originalWb;
+      if(record.edited_file_path){
+        const {data:editedBlob,error:editedError}=await context.client.storage.from("inspection-plans").download(record.edited_file_path);
+        if(editedError) throw editedError;
+        editedWb=new ExcelJS.Workbook();
+        await editedWb.xlsx.load(await editedBlob.arrayBuffer());
+      }
+      if(request!==monthLoadSequence)return;
+      if(!editedWb.worksheets.length) throw new Error("저장된 엑셀 파일에서 시트를 찾을 수 없습니다.");
       currentPlanRecord=record;
       currentPlanMonth=month;
-      showWorkbook(wb,record.file_name);
+      const {client,teamId}=getPlanContext();
+      const {data:history,error:historyError}=await client.from("inspection_plan_change_history")
+        .select("id,action_index,sheet_name,source_row,source_col,source_day,target_col,target_day,office_name,equipment_name,moved_value,pending_before,pending_after,is_undone,created_at")
+        .eq("plan_id",record.id).order("action_index",{ascending:true});
+      if(historyError) throw historyError;
+      historyRecords=history||[];
+      const latest=historyRecords.filter(x=>!x.is_undone).sort((a,b)=>Number(b.action_index)-Number(a.action_index))[0];
+      pendingCells=Array.isArray(latest?.pending_after)?latest.pending_after:[];
+      originalWorkbook=originalWb;
+      showWorkbook(editedWb,record.file_name);
+      currentWorkbook=editedWb;
+      uploadButton.classList.add("is-loaded");
+      historyButton.disabled=historyRecords.length===0;
+      undoButton.disabled=!latest;
       monthInfo.textContent=month.replace("-",".")+" 자료 · "+record.file_name+" · 마지막 저장 "+new Date(record.updated_at).toLocaleString("ko-KR");
     } catch(error) {
       if(request!==monthLoadSequence)return;
@@ -191,6 +246,7 @@
       team_id:teamId,
       plan_month:monthDate(month),
       file_path:filePath,
+      edited_file_path:null,
       file_name:originalName,
       file_size_bytes:file.size||0,
       created_by:existingRecord?.created_by||userId,
@@ -204,17 +260,192 @@
       throw saveError;
     }
     let oldFileCleanupWarning = false;
-    if(existingRecord?.file_path && existingRecord.file_path!==filePath) {
-      const {error:removeError}=await client.storage.from("inspection-plans").remove([existingRecord.file_path]);
+    if(existingRecord?.id) {
+      const {error:historyDeleteError}=await client.from("inspection_plan_change_history").delete().eq("plan_id",existingRecord.id);
+      if(historyDeleteError) setStatus("새 자료는 저장됐지만 이전 변경이력 정리는 실패했습니다.",true);
+    }
+    const oldPaths=[existingRecord?.file_path,existingRecord?.edited_file_path].filter(Boolean).filter(x=>x!==filePath);
+    if(oldPaths.length) {
+      const {error:removeError}=await client.storage.from("inspection-plans").remove(oldPaths);
       oldFileCleanupWarning = !!removeError;
     }
     currentPlanMonth=month;
     currentPlanRecord=record;
     monthInput.value=month;
     rememberMonth(month,teamId);
+    originalWorkbook=wb;
     showWorkbook(wb,originalName);
+    currentWorkbook=wb;
+    historyRecords=[]; pendingCells=[]; historyView=false;
+    historyButton.disabled=true; undoButton.disabled=true;
+    uploadButton.classList.add("is-loaded");
     monthInfo.textContent=month.replace("-",".")+" 자료 저장 완료 · "+originalName+(oldFileCleanupWarning?" · 이전 파일 정리는 미완료":"");
     setStatus(month.replace("-",".")+" 점검계획표 저장 및 불러오기 완료 · 시트 "+wb.worksheets.length+"개");
+  }
+
+
+  function cellKey(item){return [item.sheet_name,item.row,item.col].join("|");}
+  function cloneValue(value){return value==null?value:JSON.parse(JSON.stringify(value));}
+  function snapshotCell(cell){return {value:cloneValue(cell.value),style:cloneValue(cell.style||{}),numFmt:cell.numFmt||null};}
+  function restoreCell(cell,snapshot){cell.value=cloneValue(snapshot?.value??null);cell.style=cloneValue(snapshot?.style||{});if(snapshot?.numFmt)cell.numFmt=snapshot.numFmt;}
+  function activeHistory(){return historyRecords.filter(x=>!x.is_undone);}
+  function updateActionButtons(){
+    historyButton.disabled=!historyRecords.length;
+    undoButton.disabled=!activeHistory().length||moveBusy;
+    uploadButton.classList.toggle("is-loaded",!!currentWorkbook);
+  }
+  function scheduleCellsForDay(sheet,day){
+    const header=sheet.getRow(5);let col=0;
+    for(let i=1;i<=sheet.columnCount;i++){if(Number(cellText(header.getCell(i)))===Number(day)){col=i;break;}}
+    if(!col)return [];
+    const found=[];
+    for(let row=6;row<=sheet.rowCount;row++){
+      const value=cellText(sheet.getRow(row).getCell(col));
+      if(value)found.push({sheet_name:sheet.name,row,col,day:Number(day)});
+    }
+    return found;
+  }
+  function addPending(list,item){
+    const key=cellKey(item);
+    if(!list.some(x=>cellKey(x)===key))list.push(item);
+  }
+  function handleScheduleCellClick(td){
+    if(historyView||moveBusy)return;
+    const item={sheet_name:td.dataset.sheetName,row:Number(td.dataset.sourceRow),col:Number(td.dataset.sourceCol),day:Number(td.dataset.day)};
+    const sheet=workbook?.getWorksheet(item.sheet_name);
+    const cell=sheet?.getRow(item.row).getCell(item.col);
+    if(!cell||!cellText(cell))return;
+    if(!selectedCell){
+      selectedCell=item;td.classList.add("inspection-cell-selected");
+      setStatus(item.day+"일 일정 선택 · 이동할 날짜의 같은 영업소 행을 선택하세요.");
+      return;
+    }
+    const sourceKey=cellKey(selectedCell);
+    if(sourceKey===cellKey(item)){
+      selectedCell=null;renderSheet(selectedSheet);setStatus("일정 선택을 해제했습니다.");return;
+    }
+    if(selectedCell.sheet_name!==item.sheet_name||selectedCell.row!==item.row){
+      selectedCell=null;renderSheet(selectedSheet);setStatus("같은 영업소 행의 날짜 칸을 선택해 주세요.",true);return;
+    }
+    const sourceSheet=workbook.getWorksheet(selectedCell.sheet_name);
+    const source=sourceSheet.getRow(selectedCell.row).getCell(selectedCell.col);
+    const target=sourceSheet.getRow(item.row).getCell(item.col);
+    if(cellText(target)){
+      setStatus("같은 영업소의 해당 날짜 칸에 이미 일정이 있어 이동할 수 없습니다.",true);return;
+    }
+    const value=cellText(source);
+    if(!window.confirm(value+" 일정을 "+selectedCell.day+"일에서 "+item.day+"일로 변경할까요?\n\n해당 날짜의 다른 영업소 일정은 유지되며, 재배정이 필요한 일정은 빨간색으로 표시됩니다."))return;
+    performMove(selectedCell,item).catch(error=>setStatus(error.message||"일정을 이동하지 못했습니다.",true));
+  }
+  async function persistEditedWorkbook(wb){
+    const {client,teamId,userId}=getPlanContext();
+    const buffer=await wb.xlsx.writeBuffer();
+    const path=teamId+"/"+currentPlanMonth+"/edited-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8)+".xlsx";
+    const blob=new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+    const {error:uploadError}=await client.storage.from("inspection-plans").upload(path,blob,{contentType:blob.type,upsert:false});
+    if(uploadError)throw uploadError;
+    const oldPath=currentPlanRecord?.edited_file_path||null;
+    const {data:updated,error:updateError}=await client.from("inspection_plan_months")
+      .update({edited_file_path:path,updated_by:userId,updated_at:new Date().toISOString()})
+      .eq("id",currentPlanRecord.id).select().single();
+    if(updateError){await client.storage.from("inspection-plans").remove([path]);throw updateError;}
+    currentPlanRecord=updated;
+    if(oldPath&&oldPath!==path)await client.storage.from("inspection-plans").remove([oldPath]);
+    return {path,oldPath};
+  }
+  async function performMove(sourceItem,targetItem){
+    if(moveBusy)return;
+    moveBusy=true;updateActionButtons();
+    const {client,teamId,userId}=getPlanContext();
+    const sheet=currentWorkbook.getWorksheet(sourceItem.sheet_name);
+    const source=sheet.getRow(sourceItem.row).getCell(sourceItem.col);
+    const target=sheet.getRow(targetItem.row).getCell(targetItem.col);
+    const beforeSource=snapshotCell(source),beforeTarget=snapshotCell(target);
+    const pendingBefore=cloneValue(pendingCells)||[];
+    const sourceDayCells=scheduleCellsForDay(sheet,sourceItem.day);
+    const targetDayCells=scheduleCellsForDay(sheet,targetItem.day);
+    const nextPending=pendingCells.filter(x=>cellKey(x)!==cellKey(sourceItem));
+    if(sourceDayCells.length===2){
+      sourceDayCells.filter(x=>cellKey(x)!==cellKey(sourceItem)).forEach(x=>addPending(nextPending,x));
+    }
+    targetDayCells.forEach(x=>addPending(nextPending,x));
+    try{
+      const movedValue=cellText(source);
+      target.value=cloneValue(source.value);
+      target.style=cloneValue(source.style||{});
+      target.numFmt=source.numFmt;
+      source.value=null;
+      const afterSource=snapshotCell(source),afterTarget=snapshotCell(target);
+      await persistEditedWorkbook(currentWorkbook);
+      const officeCell=sheet.getRow(sourceItem.row).getCell(sheet.name==="전체"?3:2);
+      const equipmentCell=sheet.getRow(sourceItem.row).getCell(sheet.name==="전체"?4:3);
+      const {data:history,error:historyError}=await client.from("inspection_plan_change_history").insert({
+        plan_id:currentPlanRecord.id,team_id:teamId,plan_month:monthDate(currentPlanMonth),
+        sheet_name:sourceItem.sheet_name,source_row:sourceItem.row,source_col:sourceItem.col,source_day:sourceItem.day,
+        target_col:targetItem.col,target_day:targetItem.day,office_name:cellText(officeCell),equipment_name:cellText(equipmentCell),
+        moved_value:movedValue,before_state:{source:beforeSource,target:beforeTarget},after_state:{source:afterSource,target:afterTarget},
+        pending_before:pendingBefore,pending_after:nextPending,created_by:userId
+      }).select().single();
+      if(historyError)throw historyError;
+      historyRecords=[...historyRecords,history];pendingCells=nextPending;selectedCell=null;
+      showWorkbook(currentWorkbook,workbookName);
+      originalWorkbook=originalWorkbook||currentWorkbook;
+      historyButton.disabled=false;undoButton.disabled=false;
+      setStatus(sourceItem.day+"일 → "+targetItem.day+"일 일정 이동 완료"+(nextPending.length?" · 배정 필요 "+nextPending.length+"건":""));
+    }catch(error){
+      restoreCell(source,beforeSource);restoreCell(target,beforeTarget);
+      throw error;
+    }finally{moveBusy=false;updateActionButtons();}
+  }
+  async function undoLastMove(){
+    if(moveBusy)return;
+    const latest=activeHistory().sort((a,b)=>Number(b.action_index)-Number(a.action_index))[0];
+    if(!latest)return;
+    if(!window.confirm(latest.source_day+"일 → "+latest.target_day+"일 이동을 되돌릴까요?"))return;
+    moveBusy=true;updateActionButtons();
+    try{
+      const {client}=getPlanContext();
+      const sheet=currentWorkbook.getWorksheet(latest.sheet_name);
+      if(!sheet)throw new Error("되돌릴 시트를 찾을 수 없습니다.");
+      restoreCell(sheet.getRow(latest.source_row).getCell(latest.source_col),latest.before_state.source);
+      restoreCell(sheet.getRow(latest.source_row).getCell(latest.target_col),latest.before_state.target);
+      await persistEditedWorkbook(currentWorkbook);
+      const {error}=await client.from("inspection_plan_change_history").update({is_undone:true,undone_at:new Date().toISOString()}).eq("id",latest.id);
+      if(error)throw error;
+      historyRecords=historyRecords.map(x=>x.id===latest.id?{...x,is_undone:true}:x);
+      const previous=activeHistory().sort((a,b)=>Number(b.action_index)-Number(a.action_index))[0];
+      pendingCells=previous?.pending_after||latest.pending_before||[];
+      selectedCell=null;
+      showWorkbook(currentWorkbook,workbookName);
+      setStatus("가장 최근 일정 이동을 되돌렸습니다.");
+    }catch(error){setStatus(error.message||"되돌리기에 실패했습니다.",true);}
+    finally{moveBusy=false;updateActionButtons();}
+  }
+  function drawHistoryArrows(wrap,sheetName){
+    wrap.querySelector(".inspection-history-arrows")?.remove();
+    const rows=historyRecords.filter(x=>x.sheet_name===sheetName);
+    if(!rows.length)return;
+    const width=Math.max(wrap.scrollWidth,wrap.offsetWidth),height=Math.max(wrap.scrollHeight,wrap.offsetHeight);
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.setAttribute("class","inspection-history-arrows");svg.setAttribute("viewBox","0 0 "+width+" "+height);
+    const defs=document.createElementNS("http://www.w3.org/2000/svg","defs");
+    const marker=document.createElementNS("http://www.w3.org/2000/svg","marker");
+    marker.setAttribute("id","inspectionArrowHead");marker.setAttribute("markerWidth","8");marker.setAttribute("markerHeight","8");marker.setAttribute("refX","6");marker.setAttribute("refY","3");marker.setAttribute("orient","auto");
+    const head=document.createElementNS("http://www.w3.org/2000/svg","path");head.setAttribute("d","M0,0 L0,6 L7,3 z");head.setAttribute("fill","#e12636");marker.appendChild(head);defs.appendChild(marker);svg.appendChild(defs);
+    rows.forEach(rec=>{
+      const from=wrap.querySelector('[data-source-row="'+rec.source_row+'"][data-source-col="'+rec.source_col+'"]');
+      const to=wrap.querySelector('[data-source-row="'+rec.source_row+'"][data-source-col="'+rec.target_col+'"]');
+      if(!from||!to)return;
+      const a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),base=wrap.getBoundingClientRect();
+      const x1=a.left+a.width/2-base.left,y1=a.top+a.height/2-base.top;
+      const x2=b.left+b.width/2-base.left,y2=b.top+b.height/2-base.top;
+      const path=document.createElementNS("http://www.w3.org/2000/svg","path");
+      path.setAttribute("d","M"+x1+" "+y1+" Q"+((x1+x2)/2)+" "+(Math.min(y1,y2)-18)+" "+x2+" "+y2);
+      path.setAttribute("marker-end","url(#inspectionArrowHead)");
+      if(rec.is_undone)path.setAttribute("class","undone");
+      svg.appendChild(path);
+    });
+    wrap.appendChild(svg);
   }
 
   function loadExcelJS() {
@@ -477,6 +708,10 @@
         const {day,col}=dateColumns[dayIndex];
         const td=document.createElement("td");
         td.className="inspection-calendar-cell";
+        td.dataset.sourceRow=String(r);
+        td.dataset.sourceCol=String(col);
+        td.dataset.day=String(day);
+        td.dataset.sheetName=name;
         const isHoeinRow = leftColumns.some(letter => /회인/.test(cellText(row.getCell(letter))));
         if (day === 10 && isHoeinRow && !hasHalfYearForRow(r)) {
           // 반기점검이 없는 지사/시트의 회인 10일 셀에 남는 불필요한 굵은 테두리 제거
@@ -497,6 +732,16 @@
           if(/기술\s*직무\s*교육/.test(value))td.classList.add("inspection-technical-cell");
           td.appendChild(chip);
         }
+        if(pendingCells.some(x=>x.sheet_name===name&&Number(x.row)===r&&Number(x.col)===col)){
+          const tag=document.createElement("span");
+          tag.className="inspection-pending-tag";
+          tag.textContent="배정 필요";
+          td.appendChild(tag);
+          td.classList.add("inspection-cell-pending");
+        }
+        if(!historyView){
+          td.addEventListener("click",()=>handleScheduleCellClick(td));
+        }
         tr.appendChild(td);
 
       }
@@ -514,6 +759,7 @@
     heading.append(headingTitle,legend);
     const wrap=document.createElement("div");
     wrap.className="inspection-calendar-wrap";
+    wrap.style.position="relative";
     // DOM에 붙기 전부터 현재 배율을 적용해 최초 페인트에서 원본 크기가 잠깐 보이지 않게 합니다.
     wrap.style.transform = "scale(" + viewScale + ")";
     wrap.append(heading,table,navigation);
@@ -540,6 +786,7 @@
       }
       fitTableToScreen();
       nextStage.style.visibility="visible";
+      if(historyView) drawHistoryArrows(wrap,name);
       if (previousStage && previousStage !== nextStage) previousStage.remove();
       sheetHost.scrollTop=0;
       sheetHost.scrollLeft=0;
@@ -556,7 +803,8 @@
     if (page) inspectionResizeObserver.observe(page);
   }
   function showWorkbook(wb, name) {
-    workbook=wb; workbookName=name; selectedSheet=wb.worksheets[0]?.name || "";
+    workbook=wb; currentWorkbook=wb; workbookName=name; selectedSheet=wb.worksheets[0]?.name || "";
+    historyView=false; selectedCell=null;
     tabs.replaceChildren();
     wb.worksheets.forEach(sheet=>{
       const button=document.createElement("button");
@@ -576,6 +824,15 @@
     setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개");
   }
   monthInput.addEventListener("change",()=>loadSavedMonth(monthInput.value));
+  historyButton.addEventListener("click",()=>{
+    if(!currentWorkbook||!originalWorkbook||!historyRecords.length)return;
+    historyView=!historyView;
+    workbook=historyView?originalWorkbook:currentWorkbook;
+    historyButton.textContent=historyView?"현재 일정 보기":"변경이력 보기";
+    setStatus(historyView?"원본 자료에 일정 이동 경로를 표시하고 있습니다.":"변경된 일정표를 표시합니다.");
+    renderSheet(selectedSheet||workbook.worksheets[0]?.name);
+  });
+  undoButton.addEventListener("click",()=>undoLastMove());
   uploadButton.addEventListener("click",()=>{
     if(!validMonth(monthInput.value)) monthInput.value=currentPlanMonth||currentLocalMonth();
     fileInput.click();
