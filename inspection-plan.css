@@ -205,3 +205,25 @@
     min-height:0!important;
   }
 }
+
+
+/* 35% 축소 화면에서도 점검 종류별 서식이 유지되도록 최종 표시 규칙 복원 */
+.inspection-calendar-table .inspection-event-half{
+  border:2px double #263544!important;
+  background:#fff!important;
+  font-weight:800!important;
+}
+.inspection-calendar-table .inspection-event-quarter{
+  font-weight:800!important;
+  text-decoration:underline!important;
+  text-decoration-style:double!important;
+}
+.inspection-calendar-table .inspection-event-halfmonth{
+  border-radius:8px!important;
+  background:#e9f0f6!important;
+  font-weight:700!important;
+}
+.inspection-calendar-table .inspection-event-deviation{
+  background:#f4f0e7!important;
+  font-weight:700!important;
+}
