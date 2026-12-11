@@ -86,7 +86,7 @@
     const now = new Date();
     return now.getFullYear() + "-" + String(now.getMonth()+1).padStart(2,"0");
   };
-  const validMonth = value => /^\\d{4}-(0[1-9]|1[0-2])$/.test(String(value||""));
+  const validMonth = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value||""));
   const monthDate = value => value + "-01";
   const monthStorageKey = teamId => "inspectionPlanLastMonth:" + teamId;
   function getPlanContext() {
