@@ -190,3 +190,18 @@
 /* 표 아래 남는 표시 영역은 앱 배경색으로 처리하고 표 자체는 흰색 유지 */
 .inspection-sheet-shell{background:#1b1f27!important}
 .inspection-calendar-wrap,.inspection-calendar-table{background:#fff}
+
+/* 표가 끝난 뒤 남는 고정 높이 여백 제거: 내용 높이를 따르되 화면을 넘으면 내부 스크롤 */
+.inspection-sheet-shell{
+  height:auto!important;
+  max-height:calc(100dvh - 245px)!important;
+  min-height:0!important;
+  overflow:auto!important;
+}
+@media(max-width:560px){
+  .inspection-sheet-shell{
+    height:auto!important;
+    max-height:calc(100dvh - 220px)!important;
+    min-height:0!important;
+  }
+}
