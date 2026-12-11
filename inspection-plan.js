@@ -358,6 +358,8 @@
     nextStage.style.position="relative";
     nextStage.style.zIndex="2";
     nextStage.appendChild(wrap);
+    // 최초 업로드 때 남아 있는 안내용 빈 화면이 표 위 공간을 차지하지 않도록 제거합니다.
+    sheetHost.querySelector(".inspection-sheet-placeholder")?.remove();
     // 기존 시트는 그대로 둔 채 새 시트를 먼저 붙여 실제 크기와 배율을 계산합니다.
     // 준비가 끝난 같은 프레임 안에서 새 시트를 노출하고 이전 시트를 제거합니다.
     sheetHost.appendChild(nextStage);
