@@ -136,6 +136,7 @@
     workbookName = ""; selectedSheet = "";
     currentPlanRecord = null;
     historyButton.disabled = true; undoButton.disabled = true;
+    historyButton.textContent = "변경이력 보기";
     uploadButton.classList.remove("is-loaded");
     renderedTable = null; tableStage = null;
     tabs.replaceChildren();
@@ -315,8 +316,9 @@
     const item={sheet_name:td.dataset.sheetName,row:Number(td.dataset.sourceRow),col:Number(td.dataset.sourceCol),day:Number(td.dataset.day)};
     const sheet=workbook?.getWorksheet(item.sheet_name);
     const cell=sheet?.getRow(item.row).getCell(item.col);
-    if(!cell||!cellText(cell))return;
+    if(!cell)return;
     if(!selectedCell){
+      if(!cellText(cell))return;
       selectedCell=item;td.classList.add("inspection-cell-selected");
       setStatus(item.day+"일 일정 선택 · 이동할 날짜의 같은 영업소 행을 선택하세요.");
       return;
@@ -354,6 +356,43 @@
     if(oldPath&&oldPath!==path)await client.storage.from("inspection-plans").remove([oldPath]);
     return {path,oldPath};
   }
+  function findDateColumn(sheet,day){
+    for(let col=1;col<=sheet.columnCount;col++)if(Number(cellText(sheet.getRow(5).getCell(col)))===Number(day))return col;
+    return 0;
+  }
+  function findCounterpart(item,sourceValue){
+    const master=currentWorkbook.getWorksheet("전체");
+    const sourceSheet=currentWorkbook.getWorksheet(item.sheet_name);
+    if(!master||!sourceSheet)return null;
+    let branch="",office="",equipment="";
+    if(item.sheet_name==="전체"){
+      for(let r=item.row;r>=6&&!branch;r--)branch=cellText(master.getRow(r).getCell(2));
+      office=cellText(master.getRow(item.row).getCell(3));
+      equipment=cellText(master.getRow(item.row).getCell(4));
+      const branchSheet=currentWorkbook.getWorksheet(branch);
+      if(!branchSheet)return null;
+      for(let r=6;r<=branchSheet.rowCount;r++){
+        if(cellText(branchSheet.getRow(r).getCell(2))===office&&cellText(branchSheet.getRow(r).getCell(3))===equipment){
+          const sourceCol=findDateColumn(branchSheet,Number(cellText(sourceSheet.getRow(5).getCell(item.col))));
+          const targetCol=findDateColumn(branchSheet,Number(cellText(sourceSheet.getRow(5).getCell(item.col))));
+          if(sourceCol&&cellText(branchSheet.getRow(r).getCell(sourceCol))===sourceValue)return {sheet:branchSheet,row:r,sourceCol,targetCol:0};
+        }
+      }
+    }else{
+      office=cellText(sourceSheet.getRow(item.row).getCell(2));
+      equipment=cellText(sourceSheet.getRow(item.row).getCell(3));
+      for(let r=6;r<=master.rowCount;r++){
+        if(cellText(master.getRow(r).getCell(3))===office&&cellText(master.getRow(r).getCell(4))===equipment){
+          let rowBranch="";for(let k=r;k>=6&&!rowBranch;k--)rowBranch=cellText(master.getRow(k).getCell(2));
+          if(rowBranch===item.sheet_name){
+            const sourceCol=findDateColumn(master,Number(cellText(sourceSheet.getRow(5).getCell(item.col))));
+            if(sourceCol&&cellText(master.getRow(r).getCell(sourceCol))===sourceValue)return {sheet:master,row:r,sourceCol,targetCol:0};
+          }
+        }
+      }
+    }
+    return null;
+  }
   async function performMove(sourceItem,targetItem){
     if(moveBusy)return;
     moveBusy=true;updateActionButtons();
@@ -366,16 +405,28 @@
     const sourceDayCells=scheduleCellsForDay(sheet,sourceItem.day);
     const targetDayCells=scheduleCellsForDay(sheet,targetItem.day);
     const nextPending=pendingCells.filter(x=>cellKey(x)!==cellKey(sourceItem));
-    if(sourceDayCells.length===2){
-      sourceDayCells.filter(x=>cellKey(x)!==cellKey(sourceItem)).forEach(x=>addPending(nextPending,x));
-    }
+    if(sourceDayCells.length===2)sourceDayCells.filter(x=>cellKey(x)!==cellKey(sourceItem)).forEach(x=>addPending(nextPending,x));
     targetDayCells.forEach(x=>addPending(nextPending,x));
+    const movedValue=cellText(source);
+    const counterpart=findCounterpart(sourceItem,movedValue);
+    let mirrorState=null;
     try{
-      const movedValue=cellText(source);
-      target.value=cloneValue(source.value);
-      target.style=cloneValue(source.style||{});
-      target.numFmt=source.numFmt;
-      source.value=null;
+      if(counterpart){
+        const mirrorSource=counterpart.sheet.getRow(counterpart.row).getCell(counterpart.sourceCol);
+        const mirrorTargetCol=findDateColumn(counterpart.sheet,targetItem.day);
+        if(!mirrorTargetCol)throw new Error("연결된 지사 시트에서 이동 날짜 열을 찾지 못했습니다.");
+        const mirrorTarget=counterpart.sheet.getRow(counterpart.row).getCell(mirrorTargetCol);
+        if(cellText(mirrorTarget))throw new Error("연결된 지사 시트의 이동 날짜 칸에 다른 일정이 있어 안전하게 이동할 수 없습니다.");
+        mirrorState={sheet_name:counterpart.sheet.name,row:counterpart.row,source_col:counterpart.sourceCol,target_col:mirrorTargetCol,
+          source_before:snapshotCell(mirrorSource),target_before:snapshotCell(mirrorTarget)};
+        mirrorTarget.value=cloneValue(mirrorSource.value);mirrorTarget.style=cloneValue(mirrorSource.style||{});mirrorTarget.numFmt=mirrorSource.numFmt;mirrorSource.value=null;
+        mirrorState.source_after=snapshotCell(mirrorSource);mirrorState.target_after=snapshotCell(mirrorTarget);
+        const mirrorSourceDay=scheduleCellsForDay(counterpart.sheet,sourceItem.day);
+        const mirrorTargetDay=scheduleCellsForDay(counterpart.sheet,targetItem.day);
+        if(mirrorSourceDay.length===2)mirrorSourceDay.filter(x=>!(x.row===counterpart.row&&x.col===counterpart.sourceCol)).forEach(x=>addPending(nextPending,x));
+        mirrorTargetDay.forEach(x=>addPending(nextPending,x));
+      }
+      target.value=cloneValue(source.value);target.style=cloneValue(source.style||{});target.numFmt=source.numFmt;source.value=null;
       const afterSource=snapshotCell(source),afterTarget=snapshotCell(target);
       await persistEditedWorkbook(currentWorkbook);
       const officeCell=sheet.getRow(sourceItem.row).getCell(sheet.name==="전체"?3:2);
@@ -384,17 +435,19 @@
         plan_id:currentPlanRecord.id,team_id:teamId,plan_month:monthDate(currentPlanMonth),
         sheet_name:sourceItem.sheet_name,source_row:sourceItem.row,source_col:sourceItem.col,source_day:sourceItem.day,
         target_col:targetItem.col,target_day:targetItem.day,office_name:cellText(officeCell),equipment_name:cellText(equipmentCell),
-        moved_value:movedValue,before_state:{source:beforeSource,target:beforeTarget},after_state:{source:afterSource,target:afterTarget},
+        moved_value:movedValue,before_state:{source:beforeSource,target:beforeTarget,mirrors:mirrorState?[mirrorState]:[]},
+        after_state:{source:afterSource,target:afterTarget,mirrors:mirrorState?[mirrorState]:[]},
         pending_before:pendingBefore,pending_after:nextPending,created_by:userId
       }).select().single();
       if(historyError)throw historyError;
       historyRecords=[...historyRecords,history];pendingCells=nextPending;selectedCell=null;
-      showWorkbook(currentWorkbook,workbookName);
+      const keepSheet=selectedSheet;showWorkbook(currentWorkbook,workbookName);if(keepSheet&&sheetNames().includes(keepSheet))renderSheet(keepSheet);
       originalWorkbook=originalWorkbook||currentWorkbook;
       historyButton.disabled=false;undoButton.disabled=false;
       setStatus(sourceItem.day+"일 → "+targetItem.day+"일 일정 이동 완료"+(nextPending.length?" · 배정 필요 "+nextPending.length+"건":""));
     }catch(error){
       restoreCell(source,beforeSource);restoreCell(target,beforeTarget);
+      if(mirrorState){const ms=counterpart.sheet.getRow(mirrorState.row).getCell(mirrorState.source_col),mt=counterpart.sheet.getRow(mirrorState.row).getCell(mirrorState.target_col);restoreCell(ms,mirrorState.source_before);restoreCell(mt,mirrorState.target_before);}
       throw error;
     }finally{moveBusy=false;updateActionButtons();}
   }
@@ -410,6 +463,10 @@
       if(!sheet)throw new Error("되돌릴 시트를 찾을 수 없습니다.");
       restoreCell(sheet.getRow(latest.source_row).getCell(latest.source_col),latest.before_state.source);
       restoreCell(sheet.getRow(latest.source_row).getCell(latest.target_col),latest.before_state.target);
+      (latest.before_state.mirrors||[]).forEach(m=>{
+        const mirrorSheet=currentWorkbook.getWorksheet(m.sheet_name);
+        if(mirrorSheet){restoreCell(mirrorSheet.getRow(m.row).getCell(m.source_col),m.source_before);restoreCell(mirrorSheet.getRow(m.row).getCell(m.target_col),m.target_before);}
+      });
       await persistEditedWorkbook(currentWorkbook);
       const {error}=await client.from("inspection_plan_change_history").update({is_undone:true,undone_at:new Date().toISOString()}).eq("id",latest.id);
       if(error)throw error;
@@ -434,8 +491,10 @@
     marker.setAttribute("id","inspectionArrowHead");marker.setAttribute("markerWidth","8");marker.setAttribute("markerHeight","8");marker.setAttribute("refX","6");marker.setAttribute("refY","3");marker.setAttribute("orient","auto");
     const head=document.createElementNS("http://www.w3.org/2000/svg","path");head.setAttribute("d","M0,0 L0,6 L7,3 z");head.setAttribute("fill","#e12636");marker.appendChild(head);defs.appendChild(marker);svg.appendChild(defs);
     rows.forEach(rec=>{
-      const from=wrap.querySelector('[data-source-row="'+rec.source_row+'"][data-source-col="'+rec.source_col+'"]');
-      const to=wrap.querySelector('[data-source-row="'+rec.source_row+'"][data-source-col="'+rec.target_col+'"]');
+      let from=wrap.querySelector('[data-source-row="'+rec.source_row+'"][data-source-col="'+rec.source_col+'"]');
+      let to=wrap.querySelector('[data-source-row="'+rec.source_row+'"][data-source-col="'+rec.target_col+'"]');
+      const mirror=(rec.before_state?.mirrors||[]).find(m=>m.sheet_name===sheetName);
+      if(mirror){from=wrap.querySelector('[data-source-row="'+mirror.row+'"][data-source-col="'+mirror.source_col+'"]');to=wrap.querySelector('[data-source-row="'+mirror.row+'"][data-source-col="'+mirror.target_col+'"]');}
       if(!from||!to)return;
       const a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),base=wrap.getBoundingClientRect();
       const x1=(a.left+a.width/2-base.left)/Math.max(.01,viewScale),y1=(a.top+a.height/2-base.top)/Math.max(.01,viewScale);
