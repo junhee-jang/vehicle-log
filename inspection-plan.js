@@ -481,7 +481,7 @@
   }
   function drawHistoryArrows(wrap,sheetName){
     wrap.querySelector(".inspection-history-arrows")?.remove();
-    const rows=historyRecords.filter(x=>x.sheet_name===sheetName);
+    const rows=historyRecords.filter(x=>x.sheet_name===sheetName||(x.before_state?.mirrors||[]).some(m=>m.sheet_name===sheetName));
     if(!rows.length)return;
     const width=Math.max(wrap.scrollWidth,wrap.offsetWidth),height=Math.max(wrap.scrollHeight,wrap.offsetHeight);
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
