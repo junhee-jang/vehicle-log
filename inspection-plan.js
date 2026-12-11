@@ -49,6 +49,7 @@
   let pendingMonth = "";
   let pendingRecord = null;
   let monthLoadSequence = 0;
+  let monthSelectionInitialized = false;
 
   const monthControls = document.createElement("div");
   monthControls.className = "inspection-month-controls";
@@ -126,7 +127,7 @@
     try {
       context=getPlanContext();
       rememberMonth(month,context.teamId);
-      setStatus(month.replace("-",".")+" 점검계획표를 확인하고 있습니다...");
+      clearDisplayedWorkbook(month.replace("-",".")+" 점검계획표를 확인하고 있습니다...");
       const record=await getSavedPlan(month);
       if(request!==monthLoadSequence)return;
       if(!record) {
@@ -164,6 +165,7 @@
       }
       if(!validMonth(preferred)) preferred=currentLocalMonth();
       await loadSavedMonth(preferred);
+      monthSelectionInitialized = true;
     } catch(error) {
       setStatus(error.message||"점검계획표 저장 자료를 확인하지 못했습니다.",true);
     }
@@ -610,8 +612,8 @@
   });
   backButton.addEventListener("click",()=>window.vehicleWeightContext?.returnHome?.());
   window.inspectionPlanOpen=async()=>{
-    if(!monthInput.value) await initializeMonthSelection();
-    else await loadSavedMonth(monthInput.value);
+    if(!monthSelectionInitialized) await initializeMonthSelection();
+    else await loadSavedMonth(monthInput.value||currentLocalMonth());
   };
   window.inspectionPlanReset=()=>{
     clearDisplayedWorkbook("화면에서 불러온 엑셀 파일을 닫았습니다. 저장 자료는 유지됩니다.");
