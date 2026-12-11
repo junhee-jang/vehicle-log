@@ -83,7 +83,7 @@
   const monthInfo = document.createElement("span");
   monthInfo.className = "inspection-month-info";
   monthInfo.setAttribute("aria-live", "polite");
-  const uploadActions = uploadButton.parentNode;
+  const uploadActions = page.querySelector(".inspection-actions") || uploadButton.parentNode;
   monthControls.append(monthLabel, monthInput, actionGroup, fileInput, monthInfo);
   uploadActions.remove();
   page.insertBefore(monthControls, status);
