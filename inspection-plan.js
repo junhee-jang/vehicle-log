@@ -428,7 +428,6 @@
       }
       target.value=cloneValue(source.value);target.style=cloneValue(source.style||{});target.numFmt=source.numFmt;source.value=null;
       const afterSource=snapshotCell(source),afterTarget=snapshotCell(target);
-      await persistEditedWorkbook(currentWorkbook);
       const officeCell=sheet.getRow(sourceItem.row).getCell(sheet.name==="전체"?3:2);
       const equipmentCell=sheet.getRow(sourceItem.row).getCell(sheet.name==="전체"?4:3);
       const {data:history,error:historyError}=await client.from("inspection_plan_change_history").insert({
@@ -440,6 +439,8 @@
         pending_before:pendingBefore,pending_after:nextPending,created_by:userId
       }).select().single();
       if(historyError)throw historyError;
+      try{await persistEditedWorkbook(currentWorkbook);}
+      catch(saveError){await client.from("inspection_plan_change_history").delete().eq("id",history.id);throw saveError;}
       historyRecords=[...historyRecords,history];pendingCells=nextPending;selectedCell=null;
       const keepSheet=selectedSheet;showWorkbook(currentWorkbook,workbookName);if(keepSheet&&sheetNames().includes(keepSheet))renderSheet(keepSheet);
       originalWorkbook=originalWorkbook||currentWorkbook;
@@ -461,15 +462,28 @@
       const {client}=getPlanContext();
       const sheet=currentWorkbook.getWorksheet(latest.sheet_name);
       if(!sheet)throw new Error("되돌릴 시트를 찾을 수 없습니다.");
+      const currentSource=snapshotCell(sheet.getRow(latest.source_row).getCell(latest.source_col));
+      const currentTarget=snapshotCell(sheet.getRow(latest.source_row).getCell(latest.target_col));
+      const currentMirrors=(latest.before_state.mirrors||[]).map(m=>{
+        const ms=currentWorkbook.getWorksheet(m.sheet_name);
+        return ms?{...m,current_source:snapshotCell(ms.getRow(m.row).getCell(m.source_col)),current_target:snapshotCell(ms.getRow(m.row).getCell(m.target_col))}:null;
+      }).filter(Boolean);
       restoreCell(sheet.getRow(latest.source_row).getCell(latest.source_col),latest.before_state.source);
       restoreCell(sheet.getRow(latest.source_row).getCell(latest.target_col),latest.before_state.target);
       (latest.before_state.mirrors||[]).forEach(m=>{
         const mirrorSheet=currentWorkbook.getWorksheet(m.sheet_name);
         if(mirrorSheet){restoreCell(mirrorSheet.getRow(m.row).getCell(m.source_col),m.source_before);restoreCell(mirrorSheet.getRow(m.row).getCell(m.target_col),m.target_before);}
       });
-      await persistEditedWorkbook(currentWorkbook);
       const {error}=await client.from("inspection_plan_change_history").update({is_undone:true,undone_at:new Date().toISOString()}).eq("id",latest.id);
       if(error)throw error;
+      try{await persistEditedWorkbook(currentWorkbook);}
+      catch(saveError){
+        await client.from("inspection_plan_change_history").update({is_undone:false,undone_at:null}).eq("id",latest.id);
+        restoreCell(sheet.getRow(latest.source_row).getCell(latest.source_col),currentSource);
+        restoreCell(sheet.getRow(latest.source_row).getCell(latest.target_col),currentTarget);
+        currentMirrors.forEach(m=>{const ms=currentWorkbook.getWorksheet(m.sheet_name);if(ms){restoreCell(ms.getRow(m.row).getCell(m.source_col),m.current_source);restoreCell(ms.getRow(m.row).getCell(m.target_col),m.current_target);}});
+        throw saveError;
+      }
       historyRecords=historyRecords.map(x=>x.id===latest.id?{...x,is_undone:true}:x);
       const previous=activeHistory().sort((a,b)=>Number(b.action_index)-Number(a.action_index))[0];
       pendingCells=previous?.pending_after||latest.pending_before||[];
