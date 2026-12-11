@@ -68,7 +68,7 @@
   monthInfo.className = "inspection-month-info";
   monthInfo.setAttribute("aria-live", "polite");
   monthControls.append(monthLabel, monthInput, monthLoadButton, monthInfo);
-  uploadButton.parentNode.insertBefore(monthControls, uploadButton);
+  uploadButton.parentNode.parentNode.insertBefore(monthControls, uploadButton.parentNode);
 
   const monthStyle = document.createElement("style");
   monthStyle.textContent = `
@@ -203,16 +203,17 @@
       await client.storage.from("inspection-plans").remove([filePath]).catch(()=>{});
       throw saveError;
     }
+    let oldFileCleanupWarning = false;
     if(existingRecord?.file_path && existingRecord.file_path!==filePath) {
       const {error:removeError}=await client.storage.from("inspection-plans").remove([existingRecord.file_path]);
-      if(removeError) monthInfo.textContent="저장은 완료됐지만 이전 파일 정리는 나중에 다시 확인해야 합니다.";
+      oldFileCleanupWarning = !!removeError;
     }
     currentPlanMonth=month;
     currentPlanRecord=record;
     monthInput.value=month;
     rememberMonth(month,teamId);
     showWorkbook(wb,file.name||safeName);
-    monthInfo.textContent=month.replace("-",".")+" 자료 저장 완료 · "+(file.name||safeName);
+    monthInfo.textContent=month.replace("-",".")+" 자료 저장 완료 · "+(file.name||safeName)+(oldFileCleanupWarning?" · 이전 파일 정리는 미완료":"");
     setStatus(month.replace("-",".")+" 점검계획표 저장 및 불러오기 완료 · 시트 "+wb.worksheets.length+"개");
   }
 
