@@ -350,16 +350,18 @@
     // DOM에 붙기 전부터 현재 배율을 적용해 최초 페인트에서 원본 크기가 잠깐 보이지 않게 합니다.
     wrap.style.transform = "scale(" + viewScale + ")";
     wrap.append(heading,table,navigation);
-    tableStage=document.createElement("div");
-    tableStage.className="inspection-sheet-stage";
-    // 첫 렌더 프레임부터 숨겨 두고, fitTableToScreen에서 배율을 적용한 뒤 표시합니다.
-    tableStage.style.visibility="hidden";
-    tableStage.appendChild(wrap);
-    sheetHost.replaceChildren(tableStage);
+    const previousStage = tableStage;
+    const nextStage=document.createElement("div");
+    nextStage.className="inspection-sheet-stage";
+    nextStage.style.visibility="hidden";
+    nextStage.style.position="absolute";
+    nextStage.appendChild(wrap);
+    // 기존 시트는 그대로 둔 채 새 시트를 먼저 붙여 실제 크기와 배율을 계산합니다.
+    // 준비가 끝난 같은 프레임 안에서 새 시트를 노출하고 이전 시트를 제거합니다.
+    sheetHost.appendChild(nextStage);
+    tableStage=nextStage;
     renderedTable=wrap;
     ensureZoomControls();
-    sheetHost.scrollTop=0;sheetHost.scrollLeft=0;
-    // 시트 전환 시 실제 페인트 단계별 표시 상태와 배율을 임시 진단합니다.
     const transitionFrames = [];
     const captureTransitionFrame = label => {
       if (!renderedTable || !tableStage) return;
@@ -371,21 +373,25 @@
         "/단계" + dims(tableStage) + "/영역" + dims(sheetHost) +
         "/실제" + Math.round(ratio * 100) + "%");
     };
-    captureTransitionFrame("삽입");
+    captureTransitionFrame("준비");
     requestAnimationFrame(() => {
-      if (renderId !== renderSequence) return;
-      captureTransitionFrame("1프레임");
+      if (renderId !== renderSequence) {
+        nextStage.remove();
+        return;
+      }
+      fitTableToScreen();
+      nextStage.style.position="relative";
+      nextStage.style.visibility="visible";
+      if (previousStage && previousStage !== nextStage) previousStage.remove();
+      sheetHost.scrollTop=0;
+      sheetHost.scrollLeft=0;
+      captureTransitionFrame("교체완료");
       requestAnimationFrame(() => {
         if (renderId !== renderSequence) return;
-        fitTableToScreen();
-        captureTransitionFrame("배율적용");
-        requestAnimationFrame(() => {
-          if (renderId !== renderSequence) return;
-          captureTransitionFrame("3프레임");
-          setStatus("시트전환진단(" + loadedScriptVersion + ") · 호출순서:" + renderCallTrace.join("→") +
-            " · 감시:" + resizeObserverCount + "회 · " + transitionFrames.join(" → ") +
-            (layoutTrace.length ? " · 크기변경:" + layoutTrace.slice(-4).join(" | ") : ""));
-        });
+        captureTransitionFrame("다음프레임");
+        setStatus("시트전환진단(" + loadedScriptVersion + ") · 호출순서:" + renderCallTrace.join("→") +
+          " · 감시:" + resizeObserverCount + "회 · " + transitionFrames.join(" → ") +
+          (layoutTrace.length ? " · 크기변경:" + layoutTrace.slice(-4).join(" | ") : ""));
       });
     });
   }
