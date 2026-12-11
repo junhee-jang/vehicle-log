@@ -233,6 +233,8 @@
     const wb=new ExcelJS.Workbook();
     await wb.xlsx.load(await file.arrayBuffer());
     if(!wb.worksheets.length) throw new Error("엑셀 시트를 찾을 수 없습니다.");
+    const originalWb=new ExcelJS.Workbook();
+    await originalWb.xlsx.load(await file.arrayBuffer());
 
     const originalName=file.name||"inspection-plan.xlsx";
     // Storage object keys are ASCII-only; keep the user's original filename in the DB.
@@ -275,7 +277,7 @@
     currentPlanRecord=record;
     monthInput.value=month;
     rememberMonth(month,teamId);
-    originalWorkbook=wb;
+    originalWorkbook=originalWb;
     showWorkbook(wb,originalName);
     currentWorkbook=wb;
     historyRecords=[]; pendingCells=[]; historyView=false;
