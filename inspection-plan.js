@@ -354,7 +354,9 @@
     const nextStage=document.createElement("div");
     nextStage.className="inspection-sheet-stage";
     nextStage.style.visibility="hidden";
-    nextStage.style.position="absolute";
+    // 절대 위치로 부모 배경 아래에 깔리는 문제를 피하고 기존 시트와 같은 일반 레이어에 준비합니다.
+    nextStage.style.position="relative";
+    nextStage.style.zIndex="2";
     nextStage.appendChild(wrap);
     // 기존 시트는 그대로 둔 채 새 시트를 먼저 붙여 실제 크기와 배율을 계산합니다.
     // 준비가 끝난 같은 프레임 안에서 새 시트를 노출하고 이전 시트를 제거합니다.
@@ -380,7 +382,6 @@
         return;
       }
       fitTableToScreen();
-      nextStage.style.position="relative";
       nextStage.style.visibility="visible";
       if (previousStage && previousStage !== nextStage) previousStage.remove();
       sheetHost.scrollTop=0;
