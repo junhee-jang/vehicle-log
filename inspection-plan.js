@@ -405,8 +405,14 @@
     const sourceDayCells=scheduleCellsForDay(sheet,sourceItem.day);
     const targetDayCells=scheduleCellsForDay(sheet,targetItem.day);
     const nextPending=pendingCells.filter(x=>cellKey(x)!==cellKey(sourceItem));
-    if(sourceDayCells.length===2)sourceDayCells.filter(x=>cellKey(x)!==cellKey(sourceItem)).forEach(x=>addPending(nextPending,x));
+    const sourceRemainders=sourceDayCells.length===2?sourceDayCells.filter(x=>cellKey(x)!==cellKey(sourceItem)):[];
+    sourceRemainders.forEach(x=>addPending(nextPending,x));
     targetDayCells.forEach(x=>addPending(nextPending,x));
+    [...sourceRemainders,...targetDayCells].forEach(x=>{
+      const xSheet=currentWorkbook.getWorksheet(x.sheet_name);
+      const counterpartCell=findCounterpart(x,cellText(xSheet.getRow(x.row).getCell(x.col)));
+      if(counterpartCell)addPending(nextPending,{sheet_name:counterpartCell.sheet.name,row:counterpartCell.row,col:counterpartCell.sourceCol,day:x.day});
+    });
     const movedValue=cellText(source);
     const counterpart=findCounterpart(sourceItem,movedValue);
     let mirrorState=null;
@@ -423,8 +429,7 @@
           source_before:snapshotCell(mirrorSource),target_before:snapshotCell(mirrorTarget)};
         mirrorTarget.value=cloneValue(mirrorSource.value);mirrorTarget.style=cloneValue(mirrorSource.style||{});mirrorTarget.numFmt=mirrorSource.numFmt;mirrorSource.value=null;
         mirrorState.source_after=snapshotCell(mirrorSource);mirrorState.target_after=snapshotCell(mirrorTarget);
-        if(mirrorSourceDay.length===2)mirrorSourceDay.filter(x=>!(x.row===counterpart.row&&x.col===counterpart.sourceCol)).forEach(x=>addPending(nextPending,x));
-        mirrorTargetDay.forEach(x=>addPending(nextPending,x));
+
       }
       target.value=cloneValue(source.value);target.style=cloneValue(source.style||{});target.numFmt=source.numFmt;source.value=null;
       const afterSource=snapshotCell(source),afterTarget=snapshotCell(target);
