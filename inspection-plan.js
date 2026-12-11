@@ -55,30 +55,28 @@
   monthControls.className = "inspection-month-controls";
   const monthLabel = document.createElement("label");
   monthLabel.htmlFor = "inspectionPlanMonth";
-  monthLabel.textContent = "자료 월";
+  monthLabel.textContent = "점검 월";
   const monthInput = document.createElement("input");
   monthInput.type = "month";
   monthInput.id = "inspectionPlanMonth";
-  monthInput.setAttribute("aria-label", "불러올 점검계획표 연월");
-  const monthLoadButton = document.createElement("button");
-  monthLoadButton.type = "button";
-  monthLoadButton.className = "inspection-month-load";
-  monthLoadButton.textContent = "선택 월 불러오기";
+  monthInput.setAttribute("aria-label", "점검 월 연도와 월");
   const monthInfo = document.createElement("span");
   monthInfo.className = "inspection-month-info";
   monthInfo.setAttribute("aria-live", "polite");
-  monthControls.append(monthLabel, monthInput, monthLoadButton, monthInfo);
-  uploadButton.parentNode.parentNode.insertBefore(monthControls, uploadButton.parentNode);
+  const uploadActions = uploadButton.parentNode;
+  monthControls.append(monthLabel, monthInput, uploadButton, fileInput, monthInfo);
+  uploadActions.remove();
+  page.insertBefore(monthControls, status);
 
   const monthStyle = document.createElement("style");
   monthStyle.textContent = `
-    .inspection-month-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;padding:11px 12px;border:1px solid #303947;border-radius:11px;background:#1b2029}
+    .inspection-month-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin:0 0 10px;padding:11px 12px;border:1px solid #303947;border-radius:11px;background:#1b2029;min-width:0}
     .inspection-month-controls label{color:#cbd5e1;font-size:13px;font-weight:700;white-space:nowrap}
-    .inspection-month-controls input{width:145px;min-width:0;min-height:38px;padding:6px 8px;border:1px solid #465365;border-radius:8px;background:#111821;color:#f2f5f8;font-size:14px}
-    .inspection-month-controls button{min-height:38px;padding:7px 12px;border:1px solid #465365;border-radius:8px;background:#303945;color:#f2f5f8;font-size:12px;font-weight:700}
+    .inspection-month-controls input[type="month"]{width:138px;min-width:0;min-height:38px;padding:6px 6px;border:1px solid #465365;border-radius:8px;background:#111821;color:#f2f5f8;font-size:14px}
+    .inspection-month-controls .inspection-upload{margin-left:auto;flex:0 0 auto;min-height:38px;padding:7px 11px;white-space:nowrap}
+    .inspection-month-controls .inspection-file-input{display:none}
     .inspection-month-info{flex:1 1 100%;min-width:0;color:#9eacbc;font-size:11px;line-height:1.4}
-    .inspection-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    @media(min-width:600px){.inspection-month-info{flex-basis:auto}}
+    @media(max-width:390px){.inspection-month-controls{gap:6px;padding:9px 8px}.inspection-month-controls label{font-size:12px}.inspection-month-controls input[type="month"]{width:131px;font-size:12px}.inspection-month-controls .inspection-upload{padding:7px 8px;font-size:11px}}
   `;
   document.head.appendChild(monthStyle);
 
@@ -577,7 +575,7 @@
     if(selectedSheet) renderSheet(selectedSheet);
     setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개");
   }
-  monthLoadButton.addEventListener("click",()=>loadSavedMonth(monthInput.value));
+  monthInput.addEventListener("change",()=>loadSavedMonth(monthInput.value));
   uploadButton.addEventListener("click",()=>{
     if(!validMonth(monthInput.value)) monthInput.value=currentPlanMonth||currentLocalMonth();
     fileInput.click();
@@ -622,5 +620,5 @@
     clearDisplayedWorkbook("화면에서 불러온 엑셀 파일을 닫았습니다. 저장 자료는 유지됩니다.");
   };
   monthInput.value=currentLocalMonth();
-  setStatus("연·월을 선택해 저장된 점검계획표를 불러오거나 새 엑셀을 업로드해 주세요.");
+  setStatus("점검 월을 선택하면 저장된 자료를 자동으로 불러옵니다.");
 })();
