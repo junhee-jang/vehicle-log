@@ -179,8 +179,10 @@
     await wb.xlsx.load(await file.arrayBuffer());
     if(!wb.worksheets.length) throw new Error("엑셀 시트를 찾을 수 없습니다.");
 
-    const safeName=(file.name||"inspection-plan.xlsx").replace(/[^0-9A-Za-z가-힣._-]/g,"_").slice(-100)||"inspection-plan.xlsx";
-    const filePath=teamId+"/"+month+"/"+Date.now()+"-"+safeName;
+    const originalName=file.name||"inspection-plan.xlsx";
+    // Storage object keys are ASCII-only; keep the user's original filename in the DB.
+    const uniquePart=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);
+    const filePath=teamId+"/"+month+"/"+uniquePart+".xlsx";
     const {error:uploadError}=await client.storage.from("inspection-plans").upload(filePath,file,{
       contentType:file.type||"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       upsert:false
@@ -191,7 +193,7 @@
       team_id:teamId,
       plan_month:monthDate(month),
       file_path:filePath,
-      file_name:file.name||safeName,
+      file_name:originalName,
       file_size_bytes:file.size||0,
       created_by:existingRecord?.created_by||userId,
       updated_by:userId,
@@ -212,8 +214,8 @@
     currentPlanRecord=record;
     monthInput.value=month;
     rememberMonth(month,teamId);
-    showWorkbook(wb,file.name||safeName);
-    monthInfo.textContent=month.replace("-",".")+" 자료 저장 완료 · "+(file.name||safeName)+(oldFileCleanupWarning?" · 이전 파일 정리는 미완료":"");
+    showWorkbook(wb,originalName);
+    monthInfo.textContent=month.replace("-",".")+" 자료 저장 완료 · "+originalName+(oldFileCleanupWarning?" · 이전 파일 정리는 미완료":"");
     setStatus(month.replace("-",".")+" 점검계획표 저장 및 불러오기 완료 · 시트 "+wb.worksheets.length+"개");
   }
 
