@@ -886,6 +886,7 @@
   function showWorkbook(wb, name) {
     workbook=wb; currentWorkbook=wb; workbookName=name; selectedSheet=wb.worksheets[0]?.name || "";
     historyView=false; selectedCell=null;
+    historyButton.textContent="변경이력 보기";
     tabs.replaceChildren();
     wb.worksheets.forEach(sheet=>{
       const button=document.createElement("button");
