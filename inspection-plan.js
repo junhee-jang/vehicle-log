@@ -802,17 +802,21 @@
         td.dataset.day=String(day);
         td.dataset.sheetName=name;
         const isHoeinRow = leftColumns.some(letter => /회인/.test(cellText(row.getCell(letter))));
-        if (day === 10 && isHoeinRow && !hasHalfYearForRow(r)) {
+        const value=cellText(row.getCell(col));
+        const kind=value ? scheduleKind(value) : "monthly";
+        if (kind === "deviation") {
+          // (편) 편차점검은 원본 엑셀 기준으로 날짜 셀 테두리를 표시하지 않음
+          td.classList.add("inspection-deviation-cell");
+          td.style.setProperty("border", "0", "important");
+        } else if (day === 10 && isHoeinRow && !hasHalfYearForRow(r)) {
           // 반기점검이 없는 지사/시트의 회인 10일 셀에 남는 불필요한 굵은 테두리 제거
           td.style.setProperty("border", "0", "important");
         } else {
           applyCellBorders(td,row.getCell(col));
         }
-        const value=cellText(row.getCell(col));
         if(offDays.has(day))td.classList.add('inspection-offday-shade');
         if(value){
           const chip=document.createElement("div");
-          const kind=scheduleKind(value);
           chip.className="inspection-event inspection-event-"+kind;
           chip.textContent=value
             .replace(/^입(\d+\(편\))$/, "입\n$1")
