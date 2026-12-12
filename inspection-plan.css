@@ -308,3 +308,33 @@
   background:#f1e2c2!important;
   box-shadow:none!important;
 }
+
+
+/* 원본 서식 복원: 기술직무교육만 노란색으로 표시하고 점검 종류별 인위적 강조 제거 */
+.inspection-calendar-table .inspection-event-half,
+.inspection-calendar-table .inspection-event-quarter,
+.inspection-calendar-table .inspection-event-halfmonth,
+.inspection-calendar-table .inspection-event-deviation{
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  text-decoration:none!important;
+  font-weight:600!important;
+}
+.inspection-calendar-table td.inspection-deviation-cell{
+  border:0!important;
+  background:#fff!important;
+}
+.inspection-calendar-table .inspection-event-deviation{
+  background:transparent!important;
+}
+.inspection-calendar-table td.inspection-technical-cell{
+  background:#ffd84d!important;
+  box-shadow:none!important;
+}
+.inspection-calendar-table td.inspection-technical-cell .inspection-event{
+  background:transparent!important;
+  color:#17212b!important;
+  font-weight:600!important;
+}
