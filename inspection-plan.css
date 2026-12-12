@@ -227,3 +227,30 @@
   background:#f4f0e7!important;
   font-weight:700!important;
 }
+
+
+/* 35% 축소 상태에서도 점검 종류별 서식이 구분되도록 최종 표시 보강 */
+.inspection-calendar-table .inspection-event-half{
+  border:4px double #263544!important;
+  background:#fff!important;
+  font-weight:900!important;
+  box-shadow:inset 0 0 0 1px #263544!important;
+}
+.inspection-calendar-table .inspection-event-quarter{
+  background:#e7edf3!important;
+  font-weight:900!important;
+  text-decoration:underline double #1e293b!important;
+  text-decoration-thickness:2px!important;
+  text-underline-offset:1px!important;
+}
+.inspection-calendar-table .inspection-event-halfmonth{
+  border:2px solid #607b94!important;
+  border-radius:7px!important;
+  background:#dce8f2!important;
+  font-weight:800!important;
+}
+.inspection-calendar-table .inspection-event-deviation{
+  border:2px dashed #92713c!important;
+  background:#f1e5cc!important;
+  font-weight:800!important;
+}
