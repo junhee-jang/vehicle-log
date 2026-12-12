@@ -254,3 +254,36 @@
   background:#f1e5cc!important;
   font-weight:800!important;
 }
+
+/* 35% 배율에서도 점검 종류별 구분이 눈에 띄도록 선 굵기와 대비 보정 */
+.inspection-calendar-table .inspection-event-half{
+  box-sizing:border-box!important;
+  border:8px double #263544!important;
+  background:#fff!important;
+  box-shadow:inset 0 0 0 3px #263544!important;
+  font-weight:900!important;
+}
+.inspection-calendar-table .inspection-event-quarter{
+  box-sizing:border-box!important;
+  border-bottom:6px double #344b63!important;
+  background:#e1eaf2!important;
+  font-weight:900!important;
+  text-decoration:none!important;
+}
+.inspection-calendar-table .inspection-event-halfmonth{
+  box-sizing:border-box!important;
+  border:6px solid #607b94!important;
+  border-radius:7px!important;
+  background:#d6e5f1!important;
+  font-weight:900!important;
+}
+.inspection-calendar-table .inspection-event-deviation{
+  box-sizing:border-box!important;
+  border:6px dashed #92713c!important;
+  background:#f1e2c2!important;
+  font-weight:900!important;
+}
+.inspection-calendar-table .inspection-technical-cell{
+  background:#ffd84d!important;
+  box-shadow:inset 0 0 0 2px #9a7410!important;
+}
