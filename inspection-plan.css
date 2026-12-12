@@ -310,8 +310,15 @@
 }
 
 
-/* 원본 서식 복원: 기술직무교육만 노란색으로 표시하고 점검 종류별 인위적 강조 제거 */
-.inspection-calendar-table .inspection-event-half,
+/* 원본 서식 기준: 반기만 이중 테두리, 편차는 일반 셀 테두리 유지 */
+.inspection-calendar-table .inspection-event-half{
+  box-sizing:border-box!important;
+  border:2px double #263544!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  font-weight:800!important;
+}
 .inspection-calendar-table .inspection-event-quarter,
 .inspection-calendar-table .inspection-event-halfmonth,
 .inspection-calendar-table .inspection-event-deviation{
@@ -323,7 +330,7 @@
   font-weight:600!important;
 }
 .inspection-calendar-table td.inspection-deviation-cell{
-  border:0!important;
+  border:3px solid #626b76!important;
   background:#fff!important;
 }
 .inspection-calendar-table .inspection-event-deviation{
