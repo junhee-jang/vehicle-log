@@ -669,23 +669,21 @@
   function drawHalfYearBorderOverlay() {
     if (!renderedTable) return;
     const scale = Math.max(0.01, Math.min(1, viewScale));
-    // 별도 오버레이를 사용하지 않고 각 반기 셀 자체에 안쪽 그림자를 적용합니다.
-    // 표와 함께 축소되므로 기본 배율에서도 화면 기준 3 CSS px 두께를 유지합니다.
+    // 테이블 셀(td)의 격자선/셀 병합 렌더링과 그림자가 충돌하지 않도록
+    // 실제 일정 글자 영역(.inspection-event-half)에 화면 기준 3px 테두리 그림자를 적용합니다.
     const borderWidth = 3 / scale;
-    renderedTable.querySelectorAll("td").forEach(cell => {
-      if (cell.classList.contains("inspection-halfyear-cell")) {
-        cell.style.setProperty("box-shadow",
-          "inset 0 0 0 " + borderWidth + "px #202833", "important");
-      } else {
-        cell.style.removeProperty("box-shadow");
-      }
+    renderedTable.querySelectorAll(".inspection-event-half").forEach(event => {
+      event.style.setProperty("box-shadow",
+        "inset 0 0 0 " + borderWidth + "px #202833", "important");
+    });
+    renderedTable.querySelectorAll(".inspection-event:not(.inspection-event-half)").forEach(event => {
+      event.style.removeProperty("box-shadow");
     });
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
     const scale = Math.min(1, Math.max(0.01, viewScale));
-    // 일반 격자선은 기존처럼 축소합니다. 반기 셀의 medium 테두리는
-    // 축소된 표와 별개인 SVG 레이어에서 화면 CSS 픽셀 기준으로 다시 그립니다.
+    // 일반 격자선은 기존처럼 축소하고, 반기 표시의 화면 기준 두께는 내부 일정 영역에 보정합니다.
     const minimumThinScreenWidth = 0.6;
     renderedTable.querySelectorAll("th,td").forEach(element => {
       for (const side of ["Top","Right","Bottom","Left"]) {
