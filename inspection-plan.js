@@ -665,6 +665,10 @@
     const borderCompensation = 1 / Math.min(1, Math.max(0.01, viewScale));
     renderedTable.querySelectorAll("th,td,.inspection-event-half").forEach(element => {
       const computed = window.getComputedStyle(element);
+      // 반기점검의 이중선은 일반 셀보다 시각적으로 두껍게 느껴지므로
+      // 축소 화면에서는 선 전체가 약 1px로 보이도록 두께를 절반만 보정합니다.
+      const isHalfYearDouble = element.classList.contains("inspection-event-half");
+      const elementCompensation = borderCompensation * (isHalfYearDouble ? 0.5 : 1);
       for (const side of ["Top","Right","Bottom","Left"]) {
         const key = "inspectionBaseBorder" + side;
         if (!element.dataset[key]) {
@@ -674,7 +678,7 @@
         const baseWidth = Number(element.dataset[key]) || 0;
         if (baseWidth > 0) {
           element.style.setProperty("border-" + side.toLowerCase() + "-width",
-            (baseWidth * borderCompensation) + "px", "important");
+            (baseWidth * elementCompensation) + "px", "important");
         }
       }
     });
