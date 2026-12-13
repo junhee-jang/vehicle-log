@@ -672,15 +672,16 @@
           element.dataset[key] = String(width);
         }
         const baseWidth = Number(element.dataset[key]) || 0;
-        // 원본 엑셀의 double 선은 35% 화면에서 전체 폭이 약 1px이 되도록 축소 보정.
         const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
         const isDouble = computed["border" + side + "Style"] === "double";
-        // double은 CSS에서 3px 미만이면 두 줄이 아닌 단일 선으로 렌더링되므로 원본 폭을 유지하고,
-        // 축소 배율로만 얇게 표시합니다. 반기 셀의 일반 굵은 선만 기존 보정값을 적용합니다.
-        const sideCompensation = borderCompensation * (isHalfYearCell && !isDouble ? (1 / 3) : 1);
+        // double은 CSS에서 3px 미만이면 이중선으로 렌더링되지 않습니다.
+        // 최소 3px을 유지한 뒤 표의 35% transform으로 함께 축소해 화면상 약 1px로 표시합니다.
+        const adjustedWidth = isDouble
+          ? Math.max(3, baseWidth)
+          : baseWidth * borderCompensation * (isHalfYearCell ? (1 / 3) : 1);
         if (baseWidth > 0) {
           element.style.setProperty("border-" + side.toLowerCase() + "-width",
-            (baseWidth * sideCompensation) + "px", "important");
+            adjustedWidth + "px", "important");
         }
       }
     });
