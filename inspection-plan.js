@@ -669,22 +669,31 @@
   function drawHalfYearBorderOverlay() {
     if (!borderOverlay || !tableStage || !renderedTable) return;
     borderOverlay.replaceChildren();
+
+    // 표와 SVG를 동일한 원본 좌표계에 둔 뒤 두 레이어를 같은 배율로 축소합니다.
+    // 축소된 getBoundingClientRect 좌표와 원본 크기의 SVG viewBox를 섞지 않습니다.
+    const scale = Math.max(0.01, Math.min(1, viewScale));
+    const stageWidth = Math.max(1, renderedTable.offsetWidth || renderedTable.scrollWidth || 1);
+    const stageHeight = Math.max(1, renderedTable.offsetHeight || renderedTable.scrollHeight || 1);
     const stageRect = tableStage.getBoundingClientRect();
-    const stageWidth = Math.max(1, parseFloat(tableStage.style.width) || stageRect.width || 1);
-    const stageHeight = Math.max(1, parseFloat(tableStage.style.height) || stageRect.height || 1);
+
     borderOverlay.setAttribute("width", String(stageWidth));
     borderOverlay.setAttribute("height", String(stageHeight));
     borderOverlay.setAttribute("viewBox", "0 0 " + stageWidth + " " + stageHeight);
     borderOverlay.style.width = stageWidth + "px";
     borderOverlay.style.height = stageHeight + "px";
+    borderOverlay.style.transformOrigin = "top left";
+    borderOverlay.style.transform = "scale(" + scale + ")";
+
     const seen = new Set();
     const ns = "http://www.w3.org/2000/svg";
     renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
       const rect = cell.getBoundingClientRect();
-      const x1 = rect.left - stageRect.left;
-      const x2 = rect.right - stageRect.left;
-      const y1 = rect.top - stageRect.top;
-      const y2 = rect.bottom - stageRect.top;
+      // 화면 좌표를 원본 표 좌표로 되돌려 SVG viewBox와 일치시킵니다.
+      const x1 = (rect.left - stageRect.left) / scale;
+      const x2 = (rect.right - stageRect.left) / scale;
+      const y1 = (rect.top - stageRect.top) / scale;
+      const y2 = (rect.bottom - stageRect.top) / scale;
       const sides = [
         ["Top", "H", x1, y1, x2, y1],
         ["Right", "V", x2, y1, x2, y2],
@@ -695,21 +704,16 @@
         const baseWidth = Number(cell.dataset["inspectionBaseBorder" + side + "Width"]) || 0;
         if (baseWidth < 2) return;
         const color = getComputedStyle(cell)["border" + side + "Color"] || "#333333";
-        const pixelRatio = window.devicePixelRatio || 1;
-        const snap = value => Math.round(value * pixelRatio) / pixelRatio;
-        const sx1 = snap(ax), sy1 = snap(ay), sx2 = snap(bx), sy2 = snap(by);
-        const key = [axis, sx1.toFixed(3), sy1.toFixed(3), sx2.toFixed(3), sy2.toFixed(3)].join(":");
+        const key = [axis, ax.toFixed(2), ay.toFixed(2), bx.toFixed(2), by.toFixed(2)].join(":");
         if (seen.has(key)) return;
         seen.add(key);
         const line = document.createElementNS(ns, "line");
-        line.setAttribute("x1", sx1.toFixed(3));
-        line.setAttribute("y1", sy1.toFixed(3));
-        line.setAttribute("x2", sx2.toFixed(3));
-        line.setAttribute("y2", sy2.toFixed(3));
+        line.setAttribute("x1", ax.toFixed(2));
+        line.setAttribute("y1", ay.toFixed(2));
+        line.setAttribute("x2", bx.toFixed(2));
+        line.setAttribute("y2", by.toFixed(2));
         line.setAttribute("stroke", color);
-        // 35% 구간은 축소된 표에서 선명도를 잃지 않도록 화면 기준 굵기를 보강합니다.
-        // 43% 이상은 기존 표시를 그대로 유지합니다.
-        line.setAttribute("stroke-width", viewScale < 0.43 ? "2.2" : "1.2");
+        line.setAttribute("stroke-width", "1.6");
         line.setAttribute("stroke-linecap", "butt");
         line.setAttribute("shape-rendering", "geometricPrecision");
         line.setAttribute("vector-effect", "non-scaling-stroke");
