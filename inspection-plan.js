@@ -673,8 +673,10 @@
         }
         const baseWidth = Number(element.dataset[key]) || 0;
         // 원본 엑셀의 double 선은 35% 화면에서 전체 폭이 약 1px이 되도록 축소 보정.
+        const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
         const isDouble = computed["border" + side + "Style"] === "double";
-        const sideCompensation = borderCompensation * (isDouble ? (1 / 3) : 1);
+        // 반기점검 셀은 원본 선 종류(thick/double 등)에 관계없이 화면상 약 1px로 유지.
+        const sideCompensation = borderCompensation * ((isHalfYearCell || isDouble) ? (1 / 3) : 1);
         if (baseWidth > 0) {
           element.style.setProperty("border-" + side.toLowerCase() + "-width",
             (baseWidth * sideCompensation) + "px", "important");
@@ -825,6 +827,7 @@
         const isHoeinRow = leftColumns.some(letter => /회인/.test(cellText(row.getCell(letter))));
         const value=cellText(row.getCell(col));
         const kind=value ? scheduleKind(value) : "monthly";
+        if (kind === "half") td.classList.add("inspection-halfyear-cell");
         if (kind === "deviation") {
           // (편) 편차점검도 원본 엑셀 셀의 네 방향 테두리를 그대로 적용
           td.classList.add("inspection-deviation-cell");
