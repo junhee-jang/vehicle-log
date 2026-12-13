@@ -660,20 +660,27 @@
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
-    // 원본 엑셀의 thin(1px)·medium(2px) 선 굵기를 그대로 둡니다.
-    // 표 전체 transform 축소에 맡겨 선 간 굵기 비율이 유지되도록 하며,
-    // 얇은 선 역보정으로 medium 선이 상대적으로 묻히는 현상을 방지합니다.
+    // CSS transform으로 선도 함께 축소되므로, 얇은 선은 35% 화면에서 보이도록 역보정합니다.
+    const borderCompensation = 1 / Math.min(1, Math.max(0.01, viewScale));
     renderedTable.querySelectorAll("th,td").forEach(element => {
+      const computed = window.getComputedStyle(element);
       for (const side of ["Top","Right","Bottom","Left"]) {
         const key = "inspectionBaseBorder" + side;
         if (!element.dataset[key]) {
-          const width = parseFloat(window.getComputedStyle(element)["border" + side + "Width"]) || 0;
+          const width = parseFloat(computed["border" + side + "Width"]) || 0;
           element.dataset[key] = String(width);
         }
         const baseWidth = Number(element.dataset[key]) || 0;
+        const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
+        // medium(2px) 이상은 화면에서 그대로 축소하고, 얇은 선만 역보정합니다.
+        // 반기 셀은 별도 굵기 보정을 유지합니다.
+        const isThickLine = baseWidth >= 2;
+        const adjustedWidth = isThickLine && !isHalfYearCell
+          ? baseWidth
+          : baseWidth * borderCompensation * (isHalfYearCell ? (1 / 3) : 1);
         if (baseWidth > 0) {
           element.style.setProperty("border-" + side.toLowerCase() + "-width",
-            baseWidth + "px", "important");
+            adjustedWidth + "px", "important");
         }
       }
     });
