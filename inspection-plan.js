@@ -675,7 +675,7 @@
         const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
         // 굵은 실선(3px)은 35% 축소 시 약 1px이 되도록 원본 폭을 그대로 둡니다.
         // 기존처럼 배율의 역수로 보정하면 축소 후에도 3px로 남아 지나치게 굵어집니다.
-        const isThickLine = baseWidth >= 3;
+        const isThickLine = baseWidth >= 2;
         const adjustedWidth = isThickLine && !isHalfYearCell
           ? baseWidth
           : baseWidth * borderCompensation * (isHalfYearCell ? (1 / 3) : 1);
