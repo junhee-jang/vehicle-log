@@ -667,48 +667,18 @@
     sheetHost.addEventListener("touchcancel",endPinch,{passive:true});
   }
   function drawHalfYearBorderOverlay() {
-    if (!borderOverlay || !tableStage || !renderedTable) return;
+    if (!renderedTable) return;
     const scale = Math.max(0.01, Math.min(1, viewScale));
-    const stageWidth = Math.max(1, renderedTable.offsetWidth || renderedTable.scrollWidth || 1);
-    const stageHeight = Math.max(1, renderedTable.offsetHeight || renderedTable.scrollHeight || 1);
-    const stageRect = tableStage.getBoundingClientRect();
-    const overlayWidth = stageWidth * scale;
-    const overlayHeight = stageHeight * scale;
-    const dpr = Math.max(1, window.devicePixelRatio || 1);
-    const pixelWidth = Math.max(1, Math.ceil(overlayWidth * dpr));
-    const pixelHeight = Math.max(1, Math.ceil(overlayHeight * dpr));
-    if (borderOverlay.width !== pixelWidth) borderOverlay.width = pixelWidth;
-    if (borderOverlay.height !== pixelHeight) borderOverlay.height = pixelHeight;
-    borderOverlay.style.width = overlayWidth + "px";
-    borderOverlay.style.height = overlayHeight + "px";
-    const ctx = borderOverlay.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, pixelWidth, pixelHeight);
-    ctx.fillStyle = "#202833";
-
-    // SVG 선 대신 Canvas의 실제 기기 픽셀을 직접 채워 축소 화면에서도 테두리가 흐려지지 않게 합니다.
-    const thickness = Math.max(2, Math.round(3 * dpr));
-    const half = Math.floor(thickness / 2);
-    const seen = new Set();
-    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
-      const rect = cell.getBoundingClientRect();
-      const x1 = Math.round((rect.left - stageRect.left) * dpr);
-      const x2 = Math.round((rect.right - stageRect.left) * dpr);
-      const y1 = Math.round((rect.top - stageRect.top) * dpr);
-      const y2 = Math.round((rect.bottom - stageRect.top) * dpr);
-      const edges = [
-        ["H", y1, x1, x2], ["H", y2, x1, x2],
-        ["V", x1, y1, y2], ["V", x2, y1, y2]
-      ];
-      edges.forEach(([axis, fixed, from, to]) => {
-        const lo = Math.min(from, to), hi = Math.max(from, to);
-        const key = axis + ":" + fixed + ":" + lo + ":" + hi;
-        if (seen.has(key) || hi <= lo) return;
-        seen.add(key);
-        if (axis === "H") ctx.fillRect(lo, fixed - half, hi - lo, thickness);
-        else ctx.fillRect(fixed - half, lo, thickness, hi - lo);
-      });
+    // 별도 오버레이를 사용하지 않고 각 반기 셀 자체에 안쪽 그림자를 적용합니다.
+    // 표와 함께 축소되므로 기본 배율에서도 화면 기준 3 CSS px 두께를 유지합니다.
+    const borderWidth = 3 / scale;
+    renderedTable.querySelectorAll("td").forEach(cell => {
+      if (cell.classList.contains("inspection-halfyear-cell")) {
+        cell.style.setProperty("box-shadow",
+          "inset 0 0 0 " + borderWidth + "px #202833", "important");
+      } else {
+        cell.style.removeProperty("box-shadow");
+      }
     });
   }
   function applyTableScale() {
@@ -935,11 +905,6 @@
     nextStage.style.position="relative";
     nextStage.style.zIndex="2";
     nextStage.appendChild(wrap);
-    const nextBorderOverlay = document.createElement("canvas");
-    nextBorderOverlay.setAttribute("aria-hidden", "true");
-    nextBorderOverlay.style.cssText = "position:absolute;left:0;top:0;z-index:5;pointer-events:none;overflow:visible;";
-    nextStage.appendChild(nextBorderOverlay);
-    borderOverlay = nextBorderOverlay;
     // 최초 업로드 때 남아 있는 안내용 빈 화면이 표 위 공간을 차지하지 않도록 제거합니다.
     sheetHost.querySelector(".inspection-sheet-placeholder")?.remove();
     // 기존 시트는 그대로 둔 채 새 시트를 먼저 붙여 실제 크기와 배율을 계산합니다.
