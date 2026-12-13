@@ -660,28 +660,20 @@
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
-    // CSS transform은 표와 함께 테두리도 축소하므로, 100% 미만에서는
-    // 원본 선 굵기를 배율만큼 보정해 화면상 두께가 유지되도록 합니다.
-    const borderCompensation = 1 / Math.min(1, Math.max(0.01, viewScale));
+    // 원본 엑셀의 thin(1px)·medium(2px) 선 굵기를 그대로 둡니다.
+    // 표 전체 transform 축소에 맡겨 선 간 굵기 비율이 유지되도록 하며,
+    // 얇은 선 역보정으로 medium 선이 상대적으로 묻히는 현상을 방지합니다.
     renderedTable.querySelectorAll("th,td").forEach(element => {
-      const computed = window.getComputedStyle(element);
       for (const side of ["Top","Right","Bottom","Left"]) {
         const key = "inspectionBaseBorder" + side;
         if (!element.dataset[key]) {
-          const width = parseFloat(computed["border" + side + "Width"]) || 0;
+          const width = parseFloat(window.getComputedStyle(element)["border" + side + "Width"]) || 0;
           element.dataset[key] = String(width);
         }
         const baseWidth = Number(element.dataset[key]) || 0;
-        const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
-        // 엑셀 medium(2px)·thick(3px) 실선은 원본 폭을 보정하지 않고 표와 함께 축소합니다.
-        // 역보정을 적용하면 35%에서도 화면상 원래 두께로 남아 지나치게 굵어집니다.
-        const isThickLine = baseWidth >= 2;
-        const adjustedWidth = isThickLine && !isHalfYearCell
-          ? baseWidth
-          : baseWidth * borderCompensation * (isHalfYearCell ? (1 / 3) : 1);
         if (baseWidth > 0) {
           element.style.setProperty("border-" + side.toLowerCase() + "-width",
-            adjustedWidth + "px", "important");
+            baseWidth + "px", "important");
         }
       }
     });
