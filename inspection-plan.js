@@ -676,9 +676,13 @@
       for (const side of ["Top","Right","Bottom","Left"]) {
         const key = "inspectionBaseBorder" + side + "Width";
         const baseWidth = Number(element.dataset[key]) || 0;
+        const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
+        const minimumMediumScreenWidth = isHalfYearCell ? 1 : 0;
         const screenWidth = baseWidth === 1
           ? Math.max(baseWidth * scale, minimumThinScreenWidth)
-          : baseWidth * scale;
+          : baseWidth === 2
+            ? Math.max(baseWidth * scale, minimumMediumScreenWidth)
+            : baseWidth * scale;
         const adjustedWidth = baseWidth > 0 ? screenWidth / scale : 0;
         element.style.setProperty("border-" + side.toLowerCase() + "-width",
           adjustedWidth + "px", "important");
