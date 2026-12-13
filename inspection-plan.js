@@ -683,62 +683,29 @@
     borderOverlay.style.height = overlayHeight + "px";
     borderOverlay.style.transform = "none";
 
-    // 굵은 경계가 반기 셀의 반대편 인접 셀에 저장된 경우도 함께 확인합니다.
-    const oppositeSide = { Top: "Bottom", Right: "Left", Bottom: "Top", Left: "Right" };
-    const allCells = Array.from(renderedTable.querySelectorAll("td")).map(cell => ({
-      cell,
-      rect: cell.getBoundingClientRect()
-    }));
+    // 반기 셀은 엑셀 원본 테두리와 무관하게 화면 픽셀 기준의 굵은 단일선으로 강조합니다.
+    // 같은 경계를 공유하는 반기 셀이 있어도 선이 겹쳐 두꺼워지지 않도록 좌표로 중복 제거합니다.
+    const allCells = renderedTable.querySelectorAll("td.inspection-halfyear-cell");
     const seen = new Set();
     const ns = "http://www.w3.org/2000/svg";
-    const tolerance = 0.75;
-
-    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
+    const strokeWidth = 3;
+    allCells.forEach(cell => {
       const rect = cell.getBoundingClientRect();
       const x1 = rect.left - stageRect.left;
       const x2 = rect.right - stageRect.left;
       const y1 = rect.top - stageRect.top;
       const y2 = rect.bottom - stageRect.top;
       const sides = [
-        ["Top", "H", x1, y1, x2, y1],
-        ["Right", "V", x2, y1, x2, y2],
-        ["Bottom", "H", x1, y2, x2, y2],
-        ["Left", "V", x1, y1, x1, y2]
+        [x1, y1, x2, y1],
+        [x2, y1, x2, y2],
+        [x1, y2, x2, y2],
+        [x1, y1, x1, y2]
       ];
-
-      sides.forEach(([side, axis, ax, ay, bx, by]) => {
-        let sourceCell = cell;
-        let sourceSide = side;
-        let baseWidth = Number(cell.dataset["inspectionBaseBorder" + side + "Width"]) || 0;
-        const coordinate = side === "Top" ? rect.top :
-          side === "Bottom" ? rect.bottom :
-          side === "Left" ? rect.left : rect.right;
-        const opposite = oppositeSide[side];
-
-        for (const candidate of allCells) {
-          if (candidate.cell === cell) continue;
-          const candidateRect = candidate.rect;
-          const candidateCoordinate = opposite === "Top" ? candidateRect.top :
-            opposite === "Bottom" ? candidateRect.bottom :
-            opposite === "Left" ? candidateRect.left : candidateRect.right;
-          if (Math.abs(candidateCoordinate - coordinate) > tolerance) continue;
-
-          const overlap = axis === "H"
-            ? Math.min(rect.right, candidateRect.right) - Math.max(rect.left, candidateRect.left)
-            : Math.min(rect.bottom, candidateRect.bottom) - Math.max(rect.top, candidateRect.top);
-          if (overlap <= tolerance) continue;
-
-          const candidateWidth = Number(candidate.cell.dataset["inspectionBaseBorder" + opposite + "Width"]) || 0;
-          if (candidateWidth > baseWidth) {
-            baseWidth = candidateWidth;
-            sourceCell = candidate.cell;
-            sourceSide = opposite;
-          }
-        }
-
-        if (baseWidth < 2) return;
-        const color = getComputedStyle(sourceCell)["border" + sourceSide + "Color"] || "#333333";
-        const key = [axis, ax.toFixed(2), ay.toFixed(2), bx.toFixed(2), by.toFixed(2)].join(":");
+      sides.forEach(([ax, ay, bx, by]) => {
+        const horizontal = Math.abs(ay - by) < 0.01;
+        const key = horizontal
+          ? "H:" + ay.toFixed(2) + ":" + Math.min(ax, bx).toFixed(2) + ":" + Math.max(ax, bx).toFixed(2)
+          : "V:" + ax.toFixed(2) + ":" + Math.min(ay, by).toFixed(2) + ":" + Math.max(ay, by).toFixed(2);
         if (seen.has(key)) return;
         seen.add(key);
         const line = document.createElementNS(ns, "line");
@@ -746,9 +713,9 @@
         line.setAttribute("y1", ay.toFixed(2));
         line.setAttribute("x2", bx.toFixed(2));
         line.setAttribute("y2", by.toFixed(2));
-        line.setAttribute("stroke", color);
-        line.setAttribute("stroke-width", "1.8");
-        line.setAttribute("stroke-linecap", "butt");
+        line.setAttribute("stroke", "#202833");
+        line.setAttribute("stroke-width", String(strokeWidth));
+        line.setAttribute("stroke-linecap", "square");
         line.setAttribute("shape-rendering", "geometricPrecision");
         borderOverlay.appendChild(line);
       });
