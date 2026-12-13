@@ -563,7 +563,7 @@
   function borderCss(side) {
     if (!side || !side.style) return "1px solid #d1d5db";
     const widths = { hair:1, thin:1, dotted:1, dashDot:1, dashed:1, medium:2, mediumDashed:2, mediumDashDot:2, thick:3, double:3, slantDashDot:2 };
-    const styles = { dotted:"dotted", dashed:"dashed", dashDot:"dashed", mediumDashed:"dashed", double:"double" };
+    const styles = { dotted:"dotted", dashed:"dashed", dashDot:"dashed", mediumDashed:"dashed" };
     return (widths[side.style] || 1) + "px " + (styles[side.style] || "solid") + " " + colorOf(side.color, "#333333");
   }
   function applyCellBorders(element, startCell, endCell=startCell) {
@@ -673,11 +673,11 @@
         }
         const baseWidth = Number(element.dataset[key]) || 0;
         const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
-        const isDouble = computed["border" + side + "Style"] === "double";
-        // double은 CSS에서 3px 미만이면 이중선으로 렌더링되지 않습니다.
-        // 최소 3px을 유지한 뒤 표의 35% transform으로 함께 축소해 화면상 약 1px로 표시합니다.
-        const adjustedWidth = isDouble
-          ? Math.max(3, baseWidth)
+        // 굵은 실선(3px)은 35% 축소 시 약 1px이 되도록 원본 폭을 그대로 둡니다.
+        // 기존처럼 배율의 역수로 보정하면 축소 후에도 3px로 남아 지나치게 굵어집니다.
+        const isThickLine = baseWidth >= 3;
+        const adjustedWidth = isThickLine && !isHalfYearCell
+          ? baseWidth
           : baseWidth * borderCompensation * (isHalfYearCell ? (1 / 3) : 1);
         if (baseWidth > 0) {
           element.style.setProperty("border-" + side.toLowerCase() + "-width",
