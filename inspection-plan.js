@@ -660,6 +660,24 @@
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
+    // CSS transform은 표와 함께 테두리도 축소하므로, 100% 미만에서는
+    // 원본 선 굵기를 배율만큼 보정해 화면상 두께가 유지되도록 합니다.
+    const borderCompensation = 1 / Math.min(1, Math.max(0.01, viewScale));
+    renderedTable.querySelectorAll("th,td,.inspection-event-half").forEach(element => {
+      const computed = window.getComputedStyle(element);
+      for (const side of ["Top","Right","Bottom","Left"]) {
+        const key = "inspectionBaseBorder" + side;
+        if (!element.dataset[key]) {
+          const width = parseFloat(computed["border" + side + "Width"]) || 0;
+          element.dataset[key] = String(width);
+        }
+        const baseWidth = Number(element.dataset[key]) || 0;
+        if (baseWidth > 0) {
+          element.style.setProperty("border-" + side.toLowerCase() + "-width",
+            (baseWidth * borderCompensation) + "px", "important");
+        }
+      }
+    });
     const w = renderedTable.offsetWidth || renderedTable.scrollWidth || 1;
     const h = renderedTable.offsetHeight || renderedTable.scrollHeight || 1;
     tableStage.style.width = Math.max(1, w * viewScale) + "px";
