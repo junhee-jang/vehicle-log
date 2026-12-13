@@ -580,11 +580,12 @@
     };
     for (const [side, cssSide] of [["top","borderTop"],["right","borderRight"],["bottom","borderBottom"],["left","borderLeft"]]) {
       const border = sides[side];
-      const width = borderWidthPx(border);
+      const sourceWidth = borderWidthPx(border);
+      // 명시적 테두리가 없는 빈 셀은 엑셀 기본 눈금선에 해당하므로 CSS 격자선을 유지합니다.
+      const width = sourceWidth || 1;
       const dataKey = "inspectionBaseBorder" + side[0].toUpperCase() + side.slice(1) + "Width";
       element.dataset[dataKey] = String(width);
-      // 원본에 테두리가 없는 면은 기본 CSS의 격자선도 제거해 원본 서식을 보존합니다.
-      element.style[cssSide] = width > 0 ? borderCss(border) : "0px none transparent";
+      if (sourceWidth > 0) element.style[cssSide] = borderCss(border);
     }
   }
   function cellCss(cell) {
@@ -681,9 +682,6 @@
         const adjustedWidth = baseWidth > 0 ? screenWidth / scale : 0;
         element.style.setProperty("border-" + side.toLowerCase() + "-width",
           adjustedWidth + "px", "important");
-        if (baseWidth === 0) {
-          element.style.setProperty("border-" + side.toLowerCase() + "-style", "none", "important");
-        }
       }
     });
     const w = renderedTable.offsetWidth || renderedTable.scrollWidth || 1;
