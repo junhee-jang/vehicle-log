@@ -663,12 +663,8 @@
     // CSS transform은 표와 함께 테두리도 축소하므로, 100% 미만에서는
     // 원본 선 굵기를 배율만큼 보정해 화면상 두께가 유지되도록 합니다.
     const borderCompensation = 1 / Math.min(1, Math.max(0.01, viewScale));
-    renderedTable.querySelectorAll("th,td,.inspection-event-half").forEach(element => {
+    renderedTable.querySelectorAll("th,td").forEach(element => {
       const computed = window.getComputedStyle(element);
-      // 반기점검의 이중선은 일반 셀보다 시각적으로 두껍게 느껴지므로
-      // 축소 화면에서는 선 전체가 약 1px로 보이도록 두께를 절반만 보정합니다.
-      const isHalfYearDouble = element.classList.contains("inspection-event-half");
-      const elementCompensation = borderCompensation * (isHalfYearDouble ? 0.5 : 1);
       for (const side of ["Top","Right","Bottom","Left"]) {
         const key = "inspectionBaseBorder" + side;
         if (!element.dataset[key]) {
@@ -676,9 +672,12 @@
           element.dataset[key] = String(width);
         }
         const baseWidth = Number(element.dataset[key]) || 0;
+        // 원본 엑셀의 double 선은 35% 화면에서 전체 폭이 약 1px이 되도록 축소 보정.
+        const isDouble = computed["border" + side + "Style"] === "double";
+        const sideCompensation = borderCompensation * (isDouble ? (1 / 3) : 1);
         if (baseWidth > 0) {
           element.style.setProperty("border-" + side.toLowerCase() + "-width",
-            (baseWidth * elementCompensation) + "px", "important");
+            (baseWidth * sideCompensation) + "px", "important");
         }
       }
     });
