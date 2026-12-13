@@ -677,23 +677,26 @@
     const stageHeight = Math.max(1, renderedTable.offsetHeight || renderedTable.scrollHeight || 1);
     const stageRect = tableStage.getBoundingClientRect();
 
-    borderOverlay.setAttribute("width", String(stageWidth));
-    borderOverlay.setAttribute("height", String(stageHeight));
-    borderOverlay.setAttribute("viewBox", "0 0 " + stageWidth + " " + stageHeight);
-    borderOverlay.style.width = stageWidth + "px";
-    borderOverlay.style.height = stageHeight + "px";
-    borderOverlay.style.transformOrigin = "top left";
-    borderOverlay.style.transform = "scale(" + scale + ")";
+    // SVG 자체를 화면 CSS 픽셀 크기로 만들고 좌표도 이미 축소된 화면 좌표를 씁니다.
+    // SVG에 CSS transform을 다시 적용하지 않아 저배율에서의 벡터 래스터링 손실을 피합니다.
+    const overlayWidth = stageWidth * scale;
+    const overlayHeight = stageHeight * scale;
+    borderOverlay.setAttribute("width", String(overlayWidth));
+    borderOverlay.setAttribute("height", String(overlayHeight));
+    borderOverlay.setAttribute("viewBox", "0 0 " + overlayWidth + " " + overlayHeight);
+    borderOverlay.style.width = overlayWidth + "px";
+    borderOverlay.style.height = overlayHeight + "px";
+    borderOverlay.style.transform = "none";
 
     const seen = new Set();
     const ns = "http://www.w3.org/2000/svg";
     renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
       const rect = cell.getBoundingClientRect();
       // 화면 좌표를 원본 표 좌표로 되돌려 SVG viewBox와 일치시킵니다.
-      const x1 = (rect.left - stageRect.left) / scale;
-      const x2 = (rect.right - stageRect.left) / scale;
-      const y1 = (rect.top - stageRect.top) / scale;
-      const y2 = (rect.bottom - stageRect.top) / scale;
+      const x1 = rect.left - stageRect.left;
+      const x2 = rect.right - stageRect.left;
+      const y1 = rect.top - stageRect.top;
+      const y2 = rect.bottom - stageRect.top;
       const sides = [
         ["Top", "H", x1, y1, x2, y1],
         ["Right", "V", x2, y1, x2, y2],
@@ -713,11 +716,10 @@
         line.setAttribute("x2", bx.toFixed(2));
         line.setAttribute("y2", by.toFixed(2));
         line.setAttribute("stroke", color);
-        // SVG 전체가 표와 함께 축소되므로 선 굵기는 배율의 역수로 보정합니다.
-        // vector-effect에 의존하지 않아 모바일 브라우저의 CSS transform 래스터 차이를 피합니다.
-        line.setAttribute("stroke-width", String(1.8 / scale));
+        // 좌표와 SVG가 이미 화면 픽셀 기준이므로 선 굵기도 화면 픽셀로 고정합니다.
+        line.setAttribute("stroke-width", "1.8");
         line.setAttribute("stroke-linecap", "butt");
-        line.setAttribute("shape-rendering", "crispEdges");
+        line.setAttribute("shape-rendering", "geometricPrecision");
         borderOverlay.appendChild(line);
       });
     });
