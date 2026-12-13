@@ -673,8 +673,8 @@
         }
         const baseWidth = Number(element.dataset[key]) || 0;
         const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
-        // 굵은 실선(3px)은 35% 축소 시 약 1px이 되도록 원본 폭을 그대로 둡니다.
-        // 기존처럼 배율의 역수로 보정하면 축소 후에도 3px로 남아 지나치게 굵어집니다.
+        // 엑셀 medium(2px)·thick(3px) 실선은 원본 폭을 보정하지 않고 표와 함께 축소합니다.
+        // 역보정을 적용하면 35%에서도 화면상 원래 두께로 남아 지나치게 굵어집니다.
         const isThickLine = baseWidth >= 2;
         const adjustedWidth = isThickLine && !isHalfYearCell
           ? baseWidth
