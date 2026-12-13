@@ -882,8 +882,7 @@
     const wrap=document.createElement("div");
     wrap.className="inspection-calendar-wrap";
     wrap.style.position="relative";
-    // DOM에 붙기 전부터 현재 배율을 적용해 최초 페인트에서 원본 크기가 잠깐 보이지 않게 합니다.
-    wrap.style.transform = "scale(" + viewScale + ")";
+    // 배율은 applyTableScale()에서 한 번만 적용합니다. 이 단계는 숨겨 둔 채 준비합니다.
     wrap.append(heading,table,navigation);
     const previousStage = tableStage;
     const nextStage=document.createElement("div");
