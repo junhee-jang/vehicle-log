@@ -560,11 +560,14 @@
     if (color.rgb) return "#" + color.rgb.slice(-6);
     return fallback;
   }
-  function borderCss(side) {
-    if (!side || !side.style) return "1px solid #d1d5db";
+  function borderWidthPx(side) {
+    if (!side || !side.style || side.style === "none") return 0;
     const widths = { hair:1, thin:1, dotted:1, dashDot:1, dashed:1, medium:2, mediumDashed:2, mediumDashDot:2, thick:3, double:3, slantDashDot:2 };
+    return widths[side.style] || 1;
+  }
+  function borderCss(side) {
     const styles = { dotted:"dotted", dashed:"dashed", dashDot:"dashed", mediumDashed:"dashed" };
-    return (widths[side.style] || 1) + "px " + (styles[side.style] || "solid") + " " + colorOf(side.color, "#333333");
+    return borderWidthPx(side) + "px " + (styles[side.style] || "solid") + " " + colorOf(side.color, "#333333");
   }
   function applyCellBorders(element, startCell, endCell=startCell) {
     const startBorder = startCell?.border || {};
@@ -577,7 +580,11 @@
     };
     for (const [side, cssSide] of [["top","borderTop"],["right","borderRight"],["bottom","borderBottom"],["left","borderLeft"]]) {
       const border = sides[side];
-      if (border?.style && border.style !== "none") element.style[cssSide] = borderCss(border);
+      const width = borderWidthPx(border);
+      const dataKey = "inspectionBaseBorder" + side[0].toUpperCase() + side.slice(1) + "Width";
+      element.dataset[dataKey] = String(width);
+      // 원본에 테두리가 없는 면은 기본 CSS의 격자선도 제거해 원본 서식을 보존합니다.
+      element.style[cssSide] = width > 0 ? borderCss(border) : "0px none transparent";
     }
   }
   function cellCss(cell) {
@@ -660,27 +667,22 @@
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
-    // CSS transform으로 선도 함께 축소되므로, 얇은 선은 35% 화면에서 보이도록 역보정합니다.
-    const borderCompensation = 1 / Math.min(1, Math.max(0.01, viewScale));
+    const scale = Math.min(1, Math.max(0.01, viewScale));
+    // 얇은 선은 화면상 최소 0.6px만 확보합니다. 굵은 선은 원본 비율대로 축소해
+    // 35%에서도 medium이 thin보다 두껍게 남고, CSS border-collapse 우선순위도 뒤집히지 않게 합니다.
+    const minimumThinScreenWidth = 0.6;
     renderedTable.querySelectorAll("th,td").forEach(element => {
-      const computed = window.getComputedStyle(element);
       for (const side of ["Top","Right","Bottom","Left"]) {
-        const key = "inspectionBaseBorder" + side;
-        if (!element.dataset[key]) {
-          const width = parseFloat(computed["border" + side + "Width"]) || 0;
-          element.dataset[key] = String(width);
-        }
+        const key = "inspectionBaseBorder" + side + "Width";
         const baseWidth = Number(element.dataset[key]) || 0;
-        const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
-        // medium(2px) 이상은 화면에서 그대로 축소하고, 얇은 선만 역보정합니다.
-        // 반기 셀은 별도 굵기 보정을 유지합니다.
-        const isThickLine = baseWidth >= 2;
-        const adjustedWidth = isThickLine && !isHalfYearCell
-          ? baseWidth
-          : baseWidth * borderCompensation * (isHalfYearCell ? (1 / 3) : 1);
-        if (baseWidth > 0) {
-          element.style.setProperty("border-" + side.toLowerCase() + "-width",
-            adjustedWidth + "px", "important");
+        const screenWidth = baseWidth === 1
+          ? Math.max(baseWidth * scale, minimumThinScreenWidth)
+          : baseWidth * scale;
+        const adjustedWidth = baseWidth > 0 ? screenWidth / scale : 0;
+        element.style.setProperty("border-" + side.toLowerCase() + "-width",
+          adjustedWidth + "px", "important");
+        if (baseWidth === 0) {
+          element.style.setProperty("border-" + side.toLowerCase() + "-style", "none", "important");
         }
       }
     });
