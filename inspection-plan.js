@@ -668,56 +668,46 @@
   }
   function drawHalfYearBorderOverlay() {
     if (!borderOverlay || !tableStage || !renderedTable) return;
-    borderOverlay.replaceChildren();
-
     const scale = Math.max(0.01, Math.min(1, viewScale));
     const stageWidth = Math.max(1, renderedTable.offsetWidth || renderedTable.scrollWidth || 1);
     const stageHeight = Math.max(1, renderedTable.offsetHeight || renderedTable.scrollHeight || 1);
     const stageRect = tableStage.getBoundingClientRect();
     const overlayWidth = stageWidth * scale;
     const overlayHeight = stageHeight * scale;
-    borderOverlay.setAttribute("width", String(overlayWidth));
-    borderOverlay.setAttribute("height", String(overlayHeight));
-    borderOverlay.setAttribute("viewBox", "0 0 " + overlayWidth + " " + overlayHeight);
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const pixelWidth = Math.max(1, Math.ceil(overlayWidth * dpr));
+    const pixelHeight = Math.max(1, Math.ceil(overlayHeight * dpr));
+    if (borderOverlay.width !== pixelWidth) borderOverlay.width = pixelWidth;
+    if (borderOverlay.height !== pixelHeight) borderOverlay.height = pixelHeight;
     borderOverlay.style.width = overlayWidth + "px";
     borderOverlay.style.height = overlayHeight + "px";
-    borderOverlay.style.transform = "none";
+    const ctx = borderOverlay.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, pixelWidth, pixelHeight);
+    ctx.fillStyle = "#202833";
 
-    // 반기 셀은 엑셀 원본 테두리와 무관하게 화면 픽셀 기준의 굵은 단일선으로 강조합니다.
-    // 같은 경계를 공유하는 반기 셀이 있어도 선이 겹쳐 두꺼워지지 않도록 좌표로 중복 제거합니다.
-    const allCells = renderedTable.querySelectorAll("td.inspection-halfyear-cell");
+    // SVG 선 대신 Canvas의 실제 기기 픽셀을 직접 채워 축소 화면에서도 테두리가 흐려지지 않게 합니다.
+    const thickness = Math.max(2, Math.round(3 * dpr));
+    const half = Math.floor(thickness / 2);
     const seen = new Set();
-    const ns = "http://www.w3.org/2000/svg";
-    const strokeWidth = 3;
-    allCells.forEach(cell => {
+    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
       const rect = cell.getBoundingClientRect();
-      const x1 = rect.left - stageRect.left;
-      const x2 = rect.right - stageRect.left;
-      const y1 = rect.top - stageRect.top;
-      const y2 = rect.bottom - stageRect.top;
-      const sides = [
-        [x1, y1, x2, y1],
-        [x2, y1, x2, y2],
-        [x1, y2, x2, y2],
-        [x1, y1, x1, y2]
+      const x1 = Math.round((rect.left - stageRect.left) * dpr);
+      const x2 = Math.round((rect.right - stageRect.left) * dpr);
+      const y1 = Math.round((rect.top - stageRect.top) * dpr);
+      const y2 = Math.round((rect.bottom - stageRect.top) * dpr);
+      const edges = [
+        ["H", y1, x1, x2], ["H", y2, x1, x2],
+        ["V", x1, y1, y2], ["V", x2, y1, y2]
       ];
-      sides.forEach(([ax, ay, bx, by]) => {
-        const horizontal = Math.abs(ay - by) < 0.01;
-        const key = horizontal
-          ? "H:" + ay.toFixed(2) + ":" + Math.min(ax, bx).toFixed(2) + ":" + Math.max(ax, bx).toFixed(2)
-          : "V:" + ax.toFixed(2) + ":" + Math.min(ay, by).toFixed(2) + ":" + Math.max(ay, by).toFixed(2);
-        if (seen.has(key)) return;
+      edges.forEach(([axis, fixed, from, to]) => {
+        const lo = Math.min(from, to), hi = Math.max(from, to);
+        const key = axis + ":" + fixed + ":" + lo + ":" + hi;
+        if (seen.has(key) || hi <= lo) return;
         seen.add(key);
-        const line = document.createElementNS(ns, "line");
-        line.setAttribute("x1", ax.toFixed(2));
-        line.setAttribute("y1", ay.toFixed(2));
-        line.setAttribute("x2", bx.toFixed(2));
-        line.setAttribute("y2", by.toFixed(2));
-        line.setAttribute("stroke", "#202833");
-        line.setAttribute("stroke-width", String(strokeWidth));
-        line.setAttribute("stroke-linecap", "square");
-        line.setAttribute("shape-rendering", "geometricPrecision");
-        borderOverlay.appendChild(line);
+        if (axis === "H") ctx.fillRect(lo, fixed - half, hi - lo, thickness);
+        else ctx.fillRect(fixed - half, lo, thickness, hi - lo);
       });
     });
   }
@@ -945,7 +935,7 @@
     nextStage.style.position="relative";
     nextStage.style.zIndex="2";
     nextStage.appendChild(wrap);
-    const nextBorderOverlay = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const nextBorderOverlay = document.createElement("canvas");
     nextBorderOverlay.setAttribute("aria-hidden", "true");
     nextBorderOverlay.style.cssText = "position:absolute;left:0;top:0;z-index:5;pointer-events:none;overflow:visible;";
     nextStage.appendChild(nextBorderOverlay);
