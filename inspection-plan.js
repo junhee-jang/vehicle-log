@@ -670,15 +670,10 @@
     if (!borderOverlay || !tableStage || !renderedTable) return;
     borderOverlay.replaceChildren();
 
-    // 표와 SVG를 동일한 원본 좌표계에 둔 뒤 두 레이어를 같은 배율로 축소합니다.
-    // 축소된 getBoundingClientRect 좌표와 원본 크기의 SVG viewBox를 섞지 않습니다.
     const scale = Math.max(0.01, Math.min(1, viewScale));
     const stageWidth = Math.max(1, renderedTable.offsetWidth || renderedTable.scrollWidth || 1);
     const stageHeight = Math.max(1, renderedTable.offsetHeight || renderedTable.scrollHeight || 1);
     const stageRect = tableStage.getBoundingClientRect();
-
-    // SVG 자체를 화면 CSS 픽셀 크기로 만들고 좌표도 이미 축소된 화면 좌표를 씁니다.
-    // SVG에 CSS transform을 다시 적용하지 않아 저배율에서의 벡터 래스터링 손실을 피합니다.
     const overlayWidth = stageWidth * scale;
     const overlayHeight = stageHeight * scale;
     borderOverlay.setAttribute("width", String(overlayWidth));
@@ -688,11 +683,18 @@
     borderOverlay.style.height = overlayHeight + "px";
     borderOverlay.style.transform = "none";
 
+    // 굵은 경계가 반기 셀의 반대편 인접 셀에 저장된 경우도 함께 확인합니다.
+    const oppositeSide = { Top: "Bottom", Right: "Left", Bottom: "Top", Left: "Right" };
+    const allCells = Array.from(renderedTable.querySelectorAll("td")).map(cell => ({
+      cell,
+      rect: cell.getBoundingClientRect()
+    }));
     const seen = new Set();
     const ns = "http://www.w3.org/2000/svg";
+    const tolerance = 0.75;
+
     renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
       const rect = cell.getBoundingClientRect();
-      // 화면 좌표를 원본 표 좌표로 되돌려 SVG viewBox와 일치시킵니다.
       const x1 = rect.left - stageRect.left;
       const x2 = rect.right - stageRect.left;
       const y1 = rect.top - stageRect.top;
@@ -703,10 +705,39 @@
         ["Bottom", "H", x1, y2, x2, y2],
         ["Left", "V", x1, y1, x1, y2]
       ];
+
       sides.forEach(([side, axis, ax, ay, bx, by]) => {
-        const baseWidth = Number(cell.dataset["inspectionBaseBorder" + side + "Width"]) || 0;
+        let sourceCell = cell;
+        let sourceSide = side;
+        let baseWidth = Number(cell.dataset["inspectionBaseBorder" + side + "Width"]) || 0;
+        const coordinate = side === "Top" ? rect.top :
+          side === "Bottom" ? rect.bottom :
+          side === "Left" ? rect.left : rect.right;
+        const opposite = oppositeSide[side];
+
+        for (const candidate of allCells) {
+          if (candidate.cell === cell) continue;
+          const candidateRect = candidate.rect;
+          const candidateCoordinate = opposite === "Top" ? candidateRect.top :
+            opposite === "Bottom" ? candidateRect.bottom :
+            opposite === "Left" ? candidateRect.left : candidateRect.right;
+          if (Math.abs(candidateCoordinate - coordinate) > tolerance) continue;
+
+          const overlap = axis === "H"
+            ? Math.min(rect.right, candidateRect.right) - Math.max(rect.left, candidateRect.left)
+            : Math.min(rect.bottom, candidateRect.bottom) - Math.max(rect.top, candidateRect.top);
+          if (overlap <= tolerance) continue;
+
+          const candidateWidth = Number(candidate.cell.dataset["inspectionBaseBorder" + opposite + "Width"]) || 0;
+          if (candidateWidth > baseWidth) {
+            baseWidth = candidateWidth;
+            sourceCell = candidate.cell;
+            sourceSide = opposite;
+          }
+        }
+
         if (baseWidth < 2) return;
-        const color = getComputedStyle(cell)["border" + side + "Color"] || "#333333";
+        const color = getComputedStyle(sourceCell)["border" + sourceSide + "Color"] || "#333333";
         const key = [axis, ax.toFixed(2), ay.toFixed(2), bx.toFixed(2), by.toFixed(2)].join(":");
         if (seen.has(key)) return;
         seen.add(key);
@@ -716,7 +747,6 @@
         line.setAttribute("x2", bx.toFixed(2));
         line.setAttribute("y2", by.toFixed(2));
         line.setAttribute("stroke", color);
-        // 좌표와 SVG가 이미 화면 픽셀 기준이므로 선 굵기도 화면 픽셀로 고정합니다.
         line.setAttribute("stroke-width", "1.8");
         line.setAttribute("stroke-linecap", "butt");
         line.setAttribute("shape-rendering", "geometricPrecision");
