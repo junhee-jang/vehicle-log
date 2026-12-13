@@ -713,10 +713,11 @@
         line.setAttribute("x2", bx.toFixed(2));
         line.setAttribute("y2", by.toFixed(2));
         line.setAttribute("stroke", color);
-        line.setAttribute("stroke-width", "1.6");
+        // SVG 전체가 표와 함께 축소되므로 선 굵기는 배율의 역수로 보정합니다.
+        // vector-effect에 의존하지 않아 모바일 브라우저의 CSS transform 래스터 차이를 피합니다.
+        line.setAttribute("stroke-width", String(1.8 / scale));
         line.setAttribute("stroke-linecap", "butt");
-        line.setAttribute("shape-rendering", "geometricPrecision");
-        line.setAttribute("vector-effect", "non-scaling-stroke");
+        line.setAttribute("shape-rendering", "crispEdges");
         borderOverlay.appendChild(line);
       });
     });
