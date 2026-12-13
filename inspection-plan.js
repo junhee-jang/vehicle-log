@@ -707,10 +707,11 @@
         line.setAttribute("x2", sx2.toFixed(3));
         line.setAttribute("y2", sy2.toFixed(3));
         line.setAttribute("stroke", color);
-        // 35%에서만 화면 픽셀에 맞춰 단일 실선을 보강합니다. 45% 이상은 기존 굵기를 유지합니다.
-        line.setAttribute("stroke-width", viewScale <= 0.36 ? "1.8" : "1.2");
+        // 35% 구간은 축소된 표에서 선명도를 잃지 않도록 화면 기준 굵기를 보강합니다.
+        // 43% 이상은 기존 표시를 그대로 유지합니다.
+        line.setAttribute("stroke-width", viewScale < 0.43 ? "2.2" : "1.2");
         line.setAttribute("stroke-linecap", "butt");
-        line.setAttribute("shape-rendering", "crispEdges");
+        line.setAttribute("shape-rendering", "geometricPrecision");
         line.setAttribute("vector-effect", "non-scaling-stroke");
         borderOverlay.appendChild(line);
       });
