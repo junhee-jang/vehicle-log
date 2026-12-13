@@ -320,3 +320,9 @@
   color:#17212b!important;
   font-weight:600!important;
 }
+
+/* 반기점검 이중선은 원본 셀 테두리만 사용하고 내부 글자 영역의 중복선을 제거 */
+.inspection-calendar-table .inspection-event-half{
+  border:0!important;
+  box-shadow:none!important;
+}
