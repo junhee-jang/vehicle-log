@@ -677,7 +677,7 @@
         const key = "inspectionBaseBorder" + side + "Width";
         const baseWidth = Number(element.dataset[key]) || 0;
         const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
-        const minimumMediumScreenWidth = isHalfYearCell ? 1 : 0;
+        const minimumMediumScreenWidth = isHalfYearCell ? 1.4 : 0;
         const screenWidth = baseWidth === 1
           ? Math.max(baseWidth * scale, minimumThinScreenWidth)
           : baseWidth === 2
