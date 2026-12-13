@@ -743,6 +743,7 @@
     const h = renderedTable.offsetHeight || renderedTable.scrollHeight || 1;
     tableStage.style.width = Math.max(1, w * viewScale) + "px";
     tableStage.style.height = Math.max(1, h * viewScale) + "px";
+    renderedTable.style.transformOrigin = "top left";
     renderedTable.style.transform = "scale(" + viewScale + ")";
     drawHalfYearBorderOverlay();
     if (zoomLabel) zoomLabel.textContent = Math.round(viewScale * 100) + "%";
