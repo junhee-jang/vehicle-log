@@ -102,8 +102,6 @@
     .inspection-month-controls .inspection-file-input{display:none}
     .inspection-month-info{grid-column:1/-1;min-width:0;color:#9eacbc;font-size:11px;line-height:1.4}
     .inspection-calendar-cell{position:relative;cursor:pointer}
-    .inspection-calendar-cell.inspection-halfyear-cell{isolation:isolate}
-    .inspection-calendar-cell.inspection-halfyear-cell::after{content:"";position:absolute;inset:var(--inspection-half-border-inset,7px);box-sizing:border-box;border:var(--inspection-half-border-width,7px) solid #050608;pointer-events:none;z-index:5}
     .inspection-calendar-cell.inspection-cell-selected{outline:3px solid #42a5f5!important;outline-offset:-3px;background-color:#dceeff!important}
     .inspection-pending-tag{display:block;margin-top:2px;padding:1px 2px;border-radius:3px;background:#b4232e;color:#fff;font-size:8px;font-weight:800;line-height:1.25;white-space:nowrap}
     .inspection-history-arrows{position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:5}
@@ -669,21 +667,54 @@
     sheetHost.addEventListener("touchcancel",endPinch,{passive:true});
   }
   function drawHalfYearBorderOverlay() {
-    if (!renderedTable) return;
-    // 작은 셀에서도 반기 테두리의 실제 표시 면적을 확보합니다.
-    // 셀 안쪽으로 추가 inset을 주면 35% 축소 시 테두리가 내용 영역을 잠식하므로 0으로 고정합니다.
-    const scale = Math.min(1, Math.max(0.01, viewScale));
-    const cssWidth = 2.5 / scale;
-    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
-      cell.style.setProperty("--inspection-half-border-width", cssWidth + "px");
-      cell.style.setProperty("--inspection-half-border-inset", "0px");
+    if (!renderedTable || !tableStage) return;
+    // 반기 테두리는 축소되는 표 안이 아니라, 표와 같은 stage의 독립 SVG에 화면 좌표로 그립니다.
+    // 따라서 35% 배율에서도 선 두께가 CSS 화면 픽셀 기준으로 유지됩니다.
+    tableStage.querySelector(".inspection-halfyear-screen-overlay")?.remove();
+    const cells = [...renderedTable.querySelectorAll("td.inspection-halfyear-cell")];
+    if (!cells.length) return;
+
+    const stageRect = tableStage.getBoundingClientRect();
+    const width = Math.max(1, tableStage.clientWidth || Number.parseFloat(tableStage.style.width) || stageRect.width);
+    const height = Math.max(1, tableStage.clientHeight || Number.parseFloat(tableStage.style.height) || stageRect.height);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "inspection-halfyear-screen-overlay");
+    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+    svg.setAttribute("width", String(width));
+    svg.setAttribute("height", String(height));
+    svg.setAttribute("aria-hidden", "true");
+    Object.assign(svg.style, {
+      position: "absolute",
+      left: "0",
+      top: "0",
+      width: width + "px",
+      height: height + "px",
+      overflow: "visible",
+      pointerEvents: "none",
+      zIndex: "20"
     });
-    tableStage?.querySelector(".inspection-halfyear-screen-overlay")?.remove();
+
+    cells.forEach(cell => {
+      const rect = cell.getBoundingClientRect();
+      const inset = 1.25;
+      const box = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      box.setAttribute("x", String(rect.left - stageRect.left + inset));
+      box.setAttribute("y", String(rect.top - stageRect.top + inset));
+      box.setAttribute("width", String(Math.max(0.5, rect.width - inset * 2)));
+      box.setAttribute("height", String(Math.max(0.5, rect.height - inset * 2)));
+      box.setAttribute("fill", "none");
+      box.setAttribute("stroke", "#050608");
+      box.setAttribute("stroke-width", "2.5");
+      box.setAttribute("vector-effect", "non-scaling-stroke");
+      box.setAttribute("shape-rendering", "geometricPrecision");
+      svg.appendChild(box);
+    });
+    tableStage.appendChild(svg);
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
     const scale = Math.min(1, Math.max(0.01, viewScale));
-    // 일반 격자선은 기존처럼 축소하고, 반기 표시의 화면 기준 두께는 내부 일정 영역에 보정합니다.
+    // 일반 격자선만 표와 함께 축소하고, 반기 테두리는 별도 화면 좌표 SVG로 다시 그립니다.
     const minimumThinScreenWidth = 0.6;
     renderedTable.querySelectorAll("th,td").forEach(element => {
       for (const side of ["Top","Right","Bottom","Left"]) {
