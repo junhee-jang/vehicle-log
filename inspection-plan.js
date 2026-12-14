@@ -785,11 +785,14 @@
     // 일반 셀 선은 원래 두께 그대로 화면 배율에 맞춰 축소합니다.
     // 0.6px 최소 두께 보정은 35%에서 모든 격자선을 굵게 보이게 하므로 제거합니다.
     renderedTable.querySelectorAll("th,td").forEach(element => {
+      const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
       for (const side of ["Top","Right","Bottom","Left"]) {
         const key = "inspectionBaseBorder" + side + "Width";
         const baseWidth = Number(element.dataset[key]) || 0;
+        // 반기 셀은 원본 테두리와 프레임이 겹치지 않도록 원본 선을 숨기고 프레임만 표시합니다.
+        const displayWidth = isHalfYearCell ? 0 : baseWidth * scale;
         element.style.setProperty("border-" + side.toLowerCase() + "-width",
-          (baseWidth * scale) + "px", "important");
+          displayWidth + "px", "important");
       }
     });
     const baseWidth = renderedTable.offsetWidth || renderedTable.scrollWidth;
