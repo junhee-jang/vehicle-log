@@ -666,28 +666,50 @@
     sheetHost.addEventListener("touchend",endPinch,{passive:true});
     sheetHost.addEventListener("touchcancel",endPinch,{passive:true});
   }
+  function updateHalfYearBorderOverlay() {
+    if (!renderedTable || !tableStage) return;
+    if (!borderOverlay || borderOverlay.parentNode !== tableStage) {
+      borderOverlay = document.createElement("div");
+      borderOverlay.className = "inspection-halfyear-overlay";
+      borderOverlay.setAttribute("aria-hidden", "true");
+      Object.assign(borderOverlay.style, {
+        position: "absolute", left: "0", top: "0",
+        pointerEvents: "none", zIndex: "20", overflow: "visible"
+      });
+      tableStage.appendChild(borderOverlay);
+    }
+    borderOverlay.replaceChildren();
+    const stageRect = tableStage.getBoundingClientRect();
+    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
+      const rect = cell.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const frame = document.createElement("span");
+      Object.assign(frame.style, {
+        position: "absolute",
+        left: (rect.left - stageRect.left) + "px",
+        top: (rect.top - stageRect.top) + "px",
+        width: rect.width + "px",
+        height: rect.height + "px",
+        boxSizing: "border-box",
+        border: "2px double #050608",
+        pointerEvents: "none"
+      });
+      borderOverlay.appendChild(frame);
+    });
+  }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
     const scale = Math.min(1, Math.max(0.01, viewScale));
-    // 실제 셀 테두리를 CSS zoom으로 축소합니다. 반기 셀은 렌더 단계에서
-    // 6px 이중선으로 지정하므로 별도 outline/overlay가 필요하지 않습니다.
-    const minimumThinScreenWidth = 0.6;
+    // 일반 셀 선은 원래 두께 그대로 화면 배율에 맞춰 축소합니다.
+    // 0.6px 최소 두께 보정은 35%에서 모든 격자선을 굵게 보이게 하므로 제거합니다.
     renderedTable.querySelectorAll("th,td").forEach(element => {
       for (const side of ["Top","Right","Bottom","Left"]) {
         const key = "inspectionBaseBorder" + side + "Width";
         const baseWidth = Number(element.dataset[key]) || 0;
-        const screenWidth = baseWidth === 1
-          ? Math.max(baseWidth * scale, minimumThinScreenWidth)
-          : baseWidth * scale;
-        const adjustedWidth = baseWidth > 0 ? screenWidth / scale : 0;
         element.style.setProperty("border-" + side.toLowerCase() + "-width",
-          adjustedWidth + "px", "important");
+          (baseWidth * scale) + "px", "important");
       }
     });
-    // 반기 전용 프레임은 셀 내부의 독립 요소로 렌더링합니다.
-    // 테이블 셀 테두리/outline의 축소 래스터화와 분리해 35%에서도 이중선 형태를 유지합니다.
-    // CSS zoom 대신 transform을 사용하고, 부모에는 축소된 실제 점유 크기만 지정합니다.
-    // offsetWidth/offsetHeight는 transform 전 크기이므로 배율 변경 때 누적 오차가 생기지 않습니다.
     const baseWidth = renderedTable.offsetWidth || renderedTable.scrollWidth;
     const baseHeight = renderedTable.offsetHeight || renderedTable.scrollHeight;
     renderedTable.style.zoom = "1";
@@ -695,6 +717,7 @@
     renderedTable.style.transform = "scale(" + scale + ")";
     tableStage.style.width = Math.max(1, Math.ceil(baseWidth * scale)) + "px";
     tableStage.style.height = Math.max(1, Math.ceil(baseHeight * scale)) + "px";
+    updateHalfYearBorderOverlay();
     if (zoomLabel) zoomLabel.textContent = Math.round(viewScale * 100) + "%";
   }
   function fitTableToScreen() {
@@ -851,15 +874,6 @@
         } else {
           applyCellBorders(td,row.getCell(col));
         }
-        if (kind === "half") {
-          // 반기 표시는 collapsed border 계산과 분리해 셀 내부 배경선으로 그립니다.
-          // 배율별 실제 표시 두께는 applyTableScale()에서 4px로 맞춥니다.
-          for (const side of ["Top","Right","Bottom","Left"]) {
-            td.dataset["inspectionBaseBorder" + side + "Width"] = "1";
-            td.style.setProperty("border-" + side.toLowerCase() + "-style", "solid", "important");
-            td.style.setProperty("border-" + side.toLowerCase() + "-color", "#59616b", "important");
-          }
-        }
         if(offDays.has(day))td.classList.add('inspection-offday-shade');
         if(value){
           const chip=document.createElement("div");
@@ -877,19 +891,6 @@
           tag.textContent="배정 필요";
           td.appendChild(tag);
           td.classList.add("inspection-cell-pending");
-        }
-        if (kind === "half") {
-          const frame = document.createElement("span");
-          frame.className = "inspection-halfyear-frame";
-          frame.setAttribute("aria-hidden", "true");
-          frame.style.position = "absolute";
-          frame.style.inset = "1px";
-          frame.style.boxSizing = "border-box";
-          frame.style.border = "5px double #050608";
-          frame.style.pointerEvents = "none";
-          frame.style.zIndex = "3";
-          td.style.position = "relative";
-          td.appendChild(frame);
         }
         if(!historyView){
           td.addEventListener("click",()=>handleScheduleCellClick(td));
