@@ -676,9 +676,14 @@
       for (const side of ["Top","Right","Bottom","Left"]) {
         const key = "inspectionBaseBorder" + side + "Width";
         const baseWidth = Number(element.dataset[key]) || 0;
-        const screenWidth = baseWidth === 1
-          ? Math.max(baseWidth * scale, minimumThinScreenWidth)
-          : baseWidth * scale;
+        // 반기 셀은 배율과 무관하게 화면상 정수 4px를 확보합니다.
+        // 35%/36%에서 2.1px/2.16px처럼 소수 픽셀로 떨어져 선명도가 달라지는 현상을 피합니다.
+        const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
+        const screenWidth = isHalfYearCell
+          ? 4
+          : (baseWidth === 1
+            ? Math.max(baseWidth * scale, minimumThinScreenWidth)
+            : baseWidth * scale);
         const adjustedWidth = baseWidth > 0 ? screenWidth / scale : 0;
         element.style.setProperty("border-" + side.toLowerCase() + "-width",
           adjustedWidth + "px", "important");
