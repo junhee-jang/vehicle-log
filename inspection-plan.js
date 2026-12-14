@@ -922,7 +922,7 @@
     headingTitle.textContent=titleText;
     const legend=document.createElement("div");
     legend.className="inspection-calendar-legend";
-    legend.innerHTML='<span>□:반기점검</span><span>&lt;&gt;:분기점검</span><span>():반월점검</span><span>(편):편차점검</span><span>나머지는 월점검</span>';
+    legend.innerHTML='<span><i aria-hidden="true" style="display:inline-block;width:16px;height:16px;box-sizing:border-box;border:5px solid currentColor;vertical-align:middle;margin-right:3px"></i>:반기점검</span><span>&lt;&gt;:분기점검</span><span>():반월점검</span><span>(편):편차점검</span><span>나머지는 월점검</span>';
     heading.append(headingTitle,legend);
     const wrap=document.createElement("div");
     wrap.className="inspection-calendar-wrap";
