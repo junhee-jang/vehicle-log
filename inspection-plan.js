@@ -102,6 +102,8 @@
     .inspection-month-controls .inspection-file-input{display:none}
     .inspection-month-info{grid-column:1/-1;min-width:0;color:#9eacbc;font-size:11px;line-height:1.4}
     .inspection-calendar-cell{position:relative;cursor:pointer}
+    .inspection-calendar-cell.inspection-halfyear-cell{isolation:isolate}
+    .inspection-calendar-cell.inspection-halfyear-cell::after{content:"";position:absolute;inset:2px;box-sizing:border-box;border:var(--inspection-half-border-width,13px) solid #050608;pointer-events:none;z-index:5}
     .inspection-calendar-cell.inspection-cell-selected{outline:3px solid #42a5f5!important;outline-offset:-3px;background-color:#dceeff!important}
     .inspection-pending-tag{display:block;margin-top:2px;padding:1px 2px;border-radius:3px;background:#b4232e;color:#fff;font-size:8px;font-weight:800;line-height:1.25;white-space:nowrap}
     .inspection-history-arrows{position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:5}
@@ -667,42 +669,15 @@
     sheetHost.addEventListener("touchcancel",endPinch,{passive:true});
   }
   function drawHalfYearBorderOverlay() {
-    if (!renderedTable || !tableStage) return;
-    // 표 자체의 transform과 독립된 SVG 레이어에 실제 화면 좌표로 그립니다.
-    let overlay = tableStage.querySelector(".inspection-halfyear-screen-overlay");
-    if (!overlay) {
-      overlay = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      overlay.setAttribute("class", "inspection-halfyear-screen-overlay");
-      overlay.setAttribute("aria-hidden", "true");
-      overlay.style.cssText = "position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:20;";
-      tableStage.appendChild(overlay);
-    }
-    const stageRect = tableStage.getBoundingClientRect();
-    const width = Math.max(1, tableStage.clientWidth);
-    const height = Math.max(1, tableStage.clientHeight);
-    overlay.setAttribute("width", String(width));
-    overlay.setAttribute("height", String(height));
-    overlay.setAttribute("viewBox", "0 0 " + width + " " + height);
-    overlay.replaceChildren();
-    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(event => {
-      const cell = event.closest("td");
-      if (!cell) return;
-      const rect = cell.getBoundingClientRect();
-      const x = rect.left - stageRect.left;
-      const y = rect.top - stageRect.top;
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const outline = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-      outline.setAttribute("x", String(x + 4.5));
-      outline.setAttribute("y", String(y + 4.5));
-      outline.setAttribute("width", String(Math.max(0, rect.width - 9)));
-      outline.setAttribute("height", String(Math.max(0, rect.height - 9)));
-      outline.setAttribute("fill", "none");
-      outline.setAttribute("stroke", "#050608");
-      outline.setAttribute("stroke-width", "9");
-      outline.setAttribute("vector-effect", "non-scaling-stroke");
-      outline.setAttribute("shape-rendering", "geometricPrecision");
-      overlay.appendChild(outline);
+    if (!renderedTable) return;
+    // SVG 좌표 변환에 의존하지 않고 각 반기 셀 내부에 화면 기준 굵기의 테두리를 직접 표시합니다.
+    const scale = Math.min(1, Math.max(0.01, viewScale));
+    const cssWidth = 4.5 / scale;
+    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
+      cell.style.setProperty("--inspection-half-border-width", cssWidth + "px");
     });
+    // 이전 방식으로 남아 있는 SVG가 있다면 중복 표시하지 않도록 제거합니다.
+    tableStage?.querySelector(".inspection-halfyear-screen-overlay")?.remove();
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
