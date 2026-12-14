@@ -702,7 +702,7 @@
         width: rect.width + "px",
         height: rect.height + "px",
         boxSizing: "border-box",
-        border: "2px double #050608",
+        border: "2px solid #050608",
         pointerEvents: "none"
       });
       borderOverlay.appendChild(frame);
