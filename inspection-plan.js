@@ -685,32 +685,78 @@
     const stageRect = tableStage.getBoundingClientRect();
     const allDateCells = [...renderedTable.querySelectorAll("td.inspection-calendar-cell")];
     const textCandidates = allDateCells.filter(cell => /□|반기/.test(cell.textContent || ""));
-    // 화면에 보이는 네모 표식이 표준 □ 문자가 아닐 가능성을 확인하기 위한 진단입니다.
-    // 판정 규칙(scheduleKind)은 변경하지 않고, 셀 텍스트의 네모 계열 문자와 코드포인트만 집계합니다.
     const squareMarks = allDateCells.flatMap(cell => Array.from(cell.textContent || "").filter(char => /[□▢▣■◻◽◾▪▫☐☑☒ㅁ]/u.test(char)));
     const squareSample = squareMarks[0] ? "U+" + squareMarks[0].codePointAt(0).toString(16).toUpperCase().padStart(4,"0") : "-";
     const cells = [...renderedTable.querySelectorAll("td.inspection-halfyear-cell")];
+    const lowZoom = viewScale < 0.6;
     let drawn = 0;
-    cells.forEach(cell => {
-      const rect = cell.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const frame = document.createElement("span");
-      Object.assign(frame.style, {
+    let thickCells = 0;
+    const addLine = (left, top, width, height) => {
+      const line = document.createElement("span");
+      Object.assign(line.style, {
         position: "absolute",
-        left: (rect.left - stageRect.left) + "px",
-        top: (rect.top - stageRect.top) + "px",
-        width: rect.width + "px",
-        height: rect.height + "px",
-        boxSizing: "border-box",
-        border: "2px solid #050608",
+        left: Math.round(left) + "px",
+        top: Math.round(top) + "px",
+        width: Math.max(1, Math.round(width)) + "px",
+        height: Math.max(1, Math.round(height)) + "px",
+        background: "#050608",
         pointerEvents: "none"
       });
-      borderOverlay.appendChild(frame);
+      borderOverlay.appendChild(line);
       drawn++;
-    });
+    };
+    if (lowZoom) {
+      // 축소 시 원본 엑셀의 medium/thick 테두리가 1px 미만으로 줄어 흐려지는 부분만
+      // 화면 좌표에서 1px 선으로 보강합니다. 일반 격자선은 건드리지 않습니다.
+      allDateCells.forEach(cell => {
+        const rect = cell.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const sides = [
+          ["Top", rect.left - stageRect.left, rect.top - stageRect.top, rect.width, 1, "borderTopWidth", "borderTopStyle"],
+          ["Right", rect.right - stageRect.left - 1, rect.top - stageRect.top, 1, rect.height, "borderRightWidth", "borderRightStyle"],
+          ["Bottom", rect.left - stageRect.left, rect.bottom - stageRect.top - 1, rect.width, 1, "borderBottomWidth", "borderBottomStyle"],
+          ["Left", rect.left - stageRect.left, rect.top - stageRect.top, 1, rect.height, "borderLeftWidth", "borderLeftStyle"]
+        ];
+        const computed = window.getComputedStyle(cell);
+        let cellHasThickSide = false;
+        sides.forEach(([side, left, top, width, height, widthProp, styleProp]) => {
+          const sourceWidth = Number(cell.dataset["inspectionBaseBorder" + side]) || 0;
+          if (sourceWidth < 2 || computed[widthProp] === "0px" || computed[styleProp] === "none") return;
+          cellHasThickSide = true;
+          addLine(left, top, width, height);
+        });
+        if (cellHasThickSide) thickCells++;
+        // 텍스트 판정으로 찾은 반기 셀은 원본 테두리 정보가 비어 있어도 얇은 사각 표시를 유지합니다.
+        if (cell.classList.contains("inspection-halfyear-cell") && !cellHasThickSide) {
+          addLine(rect.left - stageRect.left, rect.top - stageRect.top, rect.width, 1);
+          addLine(rect.left - stageRect.left, rect.bottom - stageRect.top - 1, rect.width, 1);
+          addLine(rect.left - stageRect.left, rect.top - stageRect.top, 1, rect.height);
+          addLine(rect.right - stageRect.left - 1, rect.top - stageRect.top, 1, rect.height);
+        }
+      });
+    } else {
+      cells.forEach(cell => {
+        const rect = cell.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const frame = document.createElement("span");
+        Object.assign(frame.style, {
+          position: "absolute",
+          left: (rect.left - stageRect.left) + "px",
+          top: (rect.top - stageRect.top) + "px",
+          width: rect.width + "px",
+          height: rect.height + "px",
+          boxSizing: "border-box",
+          border: "2px solid #050608",
+          pointerEvents: "none"
+        });
+        borderOverlay.appendChild(frame);
+        drawn++;
+      });
+    }
     if (zoomLabel) zoomLabel.textContent =
       Math.round(viewScale * 100) + "% · " + selectedSheet +
-      " · □문구 " + textCandidates.length + " · 네모 " + squareMarks.length + "(" + squareSample + ")" + " · 반기 " + cells.length + " · 표시 " + drawn;
+      " · □문구 " + textCandidates.length + " · 네모 " + squareMarks.length + "(" + squareSample + ")" +
+      " · 반기 " + cells.length + " · 굵은선 " + thickCells + " · 표시 " + drawn;
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
