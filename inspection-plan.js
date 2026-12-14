@@ -687,28 +687,58 @@
     const textCandidates = allDateCells.filter(cell => /□|반기/.test(cell.textContent || ""));
     const squareMarks = allDateCells.flatMap(cell => Array.from(cell.textContent || "").filter(char => /[□▢▣■◻◽◾▪▫☐☑☒ㅁ]/u.test(char)));
     const squareSample = squareMarks[0] ? "U+" + squareMarks[0].codePointAt(0).toString(16).toUpperCase().padStart(4,"0") : "-";
-    const cells = [...renderedTable.querySelectorAll("td.inspection-halfyear-cell")];
+    const halfYearCells = [...renderedTable.querySelectorAll("td.inspection-halfyear-cell")];
     const lowZoom = viewScale < 0.6;
     let drawn = 0;
-    let thickCells = 0;
+    let thickLines = 0;
     if (lowZoom) {
-      // 원본에서 3면 이상 굵은 테두리로 지정된 일정 셀은 하나의 사각형으로 보강해
-      // 선분이 모서리에서 겹치거나 어긋나지 않게 합니다. 빈 칸/지사 경계선은 대상에서 제외합니다.
-      allDateCells.forEach(cell => {
-        if (!(cell.textContent || "").trim()) return;
+      // 원본 엑셀에서 굵게 지정한 모든 테두리(지사/영업소/설비 구분선 포함)를
+      // 반기 표시와 같은 1px 화면선으로 보강합니다. 기본 격자선은 대상이 아닙니다.
+      const seenLines = new Set();
+      const sides = [
+        ["Top", "borderTopWidth", "borderTopStyle", "horizontal"],
+        ["Right", "borderRightWidth", "borderRightStyle", "vertical"],
+        ["Bottom", "borderBottomWidth", "borderBottomStyle", "horizontal"],
+        ["Left", "borderLeftWidth", "borderLeftStyle", "vertical"]
+      ];
+      renderedTable.querySelectorAll("th,td").forEach(cell => {
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const computed = window.getComputedStyle(cell);
-        const thickSides = [
-          ["Top", "borderTopWidth", "borderTopStyle"],
-          ["Right", "borderRightWidth", "borderRightStyle"],
-          ["Bottom", "borderBottomWidth", "borderBottomStyle"],
-          ["Left", "borderLeftWidth", "borderLeftStyle"]
-        ].filter(([side, widthProp, styleProp]) => {
+        sides.forEach(([side, widthProp, styleProp, orientation]) => {
           const sourceWidth = Number(cell.dataset["inspectionBaseBorder" + side + "Width"]) || 0;
-          return sourceWidth >= 2 && computed[widthProp] !== "0px" && computed[styleProp] !== "none";
+          if (sourceWidth < 2 || computed[widthProp] === "0px" || computed[styleProp] === "none") return;
+          let left, top, width, height, key;
+          if (orientation === "horizontal") {
+            left = rect.left - stageRect.left;
+            top = (side === "Top" ? rect.top : rect.bottom) - stageRect.top;
+            width = rect.width;
+            height = 1;
+            key = "h:" + Math.round(left * 2) / 2 + ":" + Math.round(top * 2) / 2 + ":" + Math.round(width * 2) / 2;
+          } else {
+            left = (side === "Left" ? rect.left : rect.right) - stageRect.left;
+            top = rect.top - stageRect.top;
+            width = 1;
+            height = rect.height;
+            key = "v:" + Math.round(left * 2) / 2 + ":" + Math.round(top * 2) / 2 + ":" + Math.round(height * 2) / 2;
+          }
+          if (seenLines.has(key)) return;
+          seenLines.add(key);
+          const line = document.createElement("span");
+          Object.assign(line.style, {
+            position: "absolute", left: left + "px", top: top + "px",
+            width: width + "px", height: height + "px",
+            background: "#050608", pointerEvents: "none"
+          });
+          borderOverlay.appendChild(line);
+          thickLines++;
+          drawn++;
         });
-        if (thickSides.length < 3) return;
+      });
+      // 반기점검 셀은 원본 굵은선의 모양과 관계없이 사각형으로 한 번 더 명확히 표시합니다.
+      halfYearCells.forEach(cell => {
+        const rect = cell.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
         const frame = document.createElement("span");
         Object.assign(frame.style, {
           position: "absolute",
@@ -721,11 +751,10 @@
           pointerEvents: "none"
         });
         borderOverlay.appendChild(frame);
-        thickCells++;
         drawn++;
       });
     } else {
-      cells.forEach(cell => {
+      halfYearCells.forEach(cell => {
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const frame = document.createElement("span");
@@ -746,7 +775,7 @@
     if (zoomLabel) zoomLabel.textContent =
       Math.round(viewScale * 100) + "% · " + selectedSheet +
       " · □문구 " + textCandidates.length + " · 네모 " + squareMarks.length + "(" + squareSample + ")" +
-      " · 반기 " + cells.length + " · 굵은선 " + thickCells + " · 표시 " + drawn;
+      " · 반기 " + halfYearCells.length + " · 굵은선 " + thickLines + " · 표시 " + drawn;
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
