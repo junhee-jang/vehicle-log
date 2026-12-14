@@ -842,27 +842,6 @@
     if (/편/.test(v)) return "deviation";
     return "monthly";
   }
-  function isOrphanIncompleteDateBorder(sheet, rowIndex, colIndex) {
-    const cell = sheet.getCell(rowIndex, colIndex);
-    if (cellText(cell)) return false;
-    const sides = ["top", "right", "bottom", "left"];
-    const thickSides = sides.filter(side => borderWidthPx(cell.border?.[side]) >= 2);
-    // 비어 있는 날짜 셀의 3면짜리 굵은 테두리가 주변 셀과 한 면도 연결되지 않을 때만
-    // 복사/업로드 과정에서 남은 고립 테두리로 판단합니다. 정상 구분선과 4면 일정 표시는 보존합니다.
-    if (thickSides.length !== 3) return false;
-    const opposite = { top: "bottom", right: "left", bottom: "top", left: "right" };
-    const neighbor = {
-      top: [rowIndex - 1, colIndex],
-      right: [rowIndex, colIndex + 1],
-      bottom: [rowIndex + 1, colIndex],
-      left: [rowIndex, colIndex - 1]
-    };
-    return !thickSides.some(side => {
-      const [r, c] = neighbor[side];
-      if (r < 1 || c < 1) return false;
-      return borderWidthPx(sheet.getCell(r, c).border?.[opposite[side]]) >= 2;
-    });
-  }
   function renderSheet(name) {
     const renderId = ++renderSequence;
     selectedSheet=name;
@@ -952,14 +931,9 @@
         const kind=value ? scheduleKind(value) : "monthly";
         if (kind === "half") td.classList.add("inspection-halfyear-cell");
         if (kind === "deviation") td.classList.add("inspection-deviation-cell");
-        // 원본 엑셀 테두리를 적용하되, 빈 날짜 셀의 고립된 3면 굵은 테두리만 제거합니다.
+        // 원본 엑셀의 테두리는 일부 면만 지정된 경우도 포함해 그대로 보존합니다.
+        // 고립된 3면 테두리도 통째로 숨기지 않아 회인 셀의 원본 선이 사라지지 않게 합니다.
         applyCellBorders(td,row.getCell(col));
-        if (isOrphanIncompleteDateBorder(sheet, r, col)) {
-          for (const side of ["Top","Right","Bottom","Left"]) {
-            td.dataset["inspectionBaseBorder" + side + "Width"] = "0";
-            td.style.setProperty("border-" + side.toLowerCase() + "-style", "none", "important");
-          }
-        }
         if(offDays.has(day))td.classList.add('inspection-offday-shade');
         if(value){
           const chip=document.createElement("div");
