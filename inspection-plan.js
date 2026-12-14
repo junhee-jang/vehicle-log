@@ -706,9 +706,10 @@
       drawn++;
     };
     if (lowZoom) {
-      // 축소 시 원본 엑셀의 medium/thick 테두리가 1px 미만으로 줄어 흐려지는 부분만
-      // 화면 좌표에서 1px 선으로 보강합니다. 일반 격자선은 건드리지 않습니다.
+      // 저배율에서는 일정 내용이 있고, 원본 셀의 여러 방향에 명시적 굵은 테두리가 있는
+      // 개별 일정 셀만 후보로 삼습니다. 지사 경계선과 빈 날짜 칸의 굵은 선은 보강하지 않습니다.
       allDateCells.forEach(cell => {
+        if (!(cell.textContent || "").trim()) return;
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const sides = [
@@ -718,23 +719,16 @@
           ["Left", rect.left - stageRect.left, rect.top - stageRect.top, 1, rect.height, "borderLeftWidth", "borderLeftStyle"]
         ];
         const computed = window.getComputedStyle(cell);
-        let cellHasThickSide = false;
-        sides.forEach(([side, left, top, width, height, widthProp, styleProp]) => {
+        const thickSides = sides.filter(([side, left, top, width, height, widthProp, styleProp]) => {
           const sourceWidth = Number(cell.dataset["inspectionBaseBorder" + side + "Width"]) || 0;
-          if (sourceWidth < 2 || computed[widthProp] === "0px" || computed[styleProp] === "none") return;
-          cellHasThickSide = true;
-          addLine(left, top, width, height);
+          return sourceWidth >= 2 && computed[widthProp] !== "0px" && computed[styleProp] !== "none";
         });
-        if (cellHasThickSide) thickCells++;
-        // 텍스트 판정으로 찾은 반기 셀은 원본 테두리 정보가 비어 있어도 얇은 사각 표시를 유지합니다.
-        if (cell.classList.contains("inspection-halfyear-cell") && !cellHasThickSide) {
-          addLine(rect.left - stageRect.left, rect.top - stageRect.top, rect.width, 1);
-          addLine(rect.left - stageRect.left, rect.bottom - stageRect.top - 1, rect.width, 1);
-          addLine(rect.left - stageRect.left, rect.top - stageRect.top, 1, rect.height);
-          addLine(rect.right - stageRect.left - 1, rect.top - stageRect.top, 1, rect.height);
-        }
+        // 개별 일정 상자처럼 3면 이상이 원본 굵은 테두리인 경우에만 해당 면을 보강합니다.
+        if (thickSides.length < 3) return;
+        thickCells++;
+        thickSides.forEach(([side, left, top, width, height]) => addLine(left, top, width, height));
       });
-    } else {
+    }
       cells.forEach(cell => {
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
