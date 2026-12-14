@@ -397,6 +397,23 @@
     }
     return null;
   }
+  function clearMovedCellBorder(sheet,rowNumber,sourceCol) {
+    const header = sheet.getRow(5);
+    const dateCols = [];
+    for (let col=1; col<=sheet.columnCount; col++) {
+      const day = Number(cellText(header.getCell(col)));
+      if (Number.isInteger(day) && day>=1 && day<=31) dateCols.push(col);
+    }
+    const sourceIndex = dateCols.indexOf(sourceCol);
+    const neighborCol = sourceIndex > 0 ? dateCols[sourceIndex-1]
+      : sourceIndex >= 0 && sourceIndex < dateCols.length-1 ? dateCols[sourceIndex+1] : 0;
+    if (!neighborCol) return;
+    const source = sheet.getRow(rowNumber).getCell(sourceCol);
+    const neighbor = sheet.getRow(rowNumber).getCell(neighborCol);
+    // 일정 이동으로 원본 칸이 비면 주변 날짜 칸의 일반 격자 테두리만 가져옵니다.
+    // 글꼴·채우기 등 나머지 원본 셀 서식은 그대로 보존합니다.
+    source.border = cloneValue(neighbor.border || {});
+  }
   async function performMove(sourceItem,targetItem){
     if(moveBusy)return;
     moveBusy=true;updateActionButtons();
@@ -432,10 +449,12 @@
         mirrorState={sheet_name:counterpart.sheet.name,row:counterpart.row,source_col:counterpart.sourceCol,target_col:mirrorTargetCol,
           source_before:snapshotCell(mirrorSource),target_before:snapshotCell(mirrorTarget)};
         mirrorTarget.value=cloneValue(mirrorSource.value);mirrorTarget.style=cloneValue(mirrorSource.style||{});mirrorTarget.numFmt=mirrorSource.numFmt;mirrorSource.value=null;
+        clearMovedCellBorder(counterpart.sheet,counterpart.row,counterpart.sourceCol);
         mirrorState.source_after=snapshotCell(mirrorSource);mirrorState.target_after=snapshotCell(mirrorTarget);
 
       }
       target.value=cloneValue(source.value);target.style=cloneValue(source.style||{});target.numFmt=source.numFmt;source.value=null;
+      clearMovedCellBorder(sheet,sourceItem.row,sourceItem.col);
       const afterSource=snapshotCell(source),afterTarget=snapshotCell(target);
       const officeCell=sheet.getRow(sourceItem.row).getCell(sheet.name==="전체"?3:2);
       const equipmentCell=sheet.getRow(sourceItem.row).getCell(sheet.name==="전체"?4:3);
@@ -706,22 +725,28 @@
     if (zoomLabel) zoomLabel.textContent = Math.round(viewScale * 100) + "%";
   }
   function fitTableToScreen() {
-    if (!renderedTable || !tableStage) return;
-    // 메뉴가 숨겨진 상태에서 엑셀을 먼저 읽으면 크기가 0으로 측정된다.
-    // 실제 화면에 표시된 뒤에만 최초 배율을 계산한다.
+    if (!renderedTable || !tableStage) return false;
+    // 화면과 표의 실제 크기를 확인하기 전에는 새 시트를 절대 노출하지 않습니다.
     const hostWidth = sheetHost.clientWidth;
     const hostHeight = sheetHost.clientHeight;
     const w = renderedTable.offsetWidth || renderedTable.scrollWidth;
     const h = renderedTable.offsetHeight || renderedTable.scrollHeight;
-    if (!hostWidth || !hostHeight || !w || !h) return;
-    fitScale = Math.min(1, (hostHeight - 2) / h);
-    if (!scaleInitialized) {
+    if (!hostWidth || !w || !h) return false;
+    if (hostHeight > 0) fitScale = Math.min(1, (hostHeight - 2) / h);
+    if (!scaleInitialized && hostHeight > 0) {
       viewScale = fitScale;
       scaleInitialized = true;
     }
     applyTableScale();
-    // 새 시트는 지정 배율이 적용된 뒤에만 화면에 노출해 원본 크기 깜빡임을 방지합니다.
-    if (tableStage.style.visibility === "hidden") tableStage.style.visibility = "visible";
+    // 측정 및 배율 적용이 끝난 경우에만 새 시트를 노출하고 이전 시트를 정리합니다.
+    tableStage.style.visibility = "visible";
+    const previousStage = tableStage._previousStage;
+    if (previousStage && previousStage !== tableStage) previousStage.remove();
+    tableStage._previousStage = null;
+    sheetHost.scrollTop = 0;
+    sheetHost.scrollLeft = 0;
+    if (tableStage._historyView) drawHistoryArrows(renderedTable, selectedSheet);
+    return true;
   }
   function cellText(cell) {
     if (!cell || cell.value == null) return "";
@@ -898,6 +923,8 @@
     const nextStage=document.createElement("div");
     nextStage.className="inspection-sheet-stage";
     nextStage.style.visibility="hidden";
+    nextStage._previousStage = previousStage;
+    nextStage._historyView = historyView;
     // 절대 위치로 부모 배경 아래에 깔리는 문제를 피하고 기존 시트와 같은 일반 레이어에 준비합니다.
     nextStage.style.position="relative";
     nextStage.style.zIndex="2";
@@ -915,12 +942,8 @@
         nextStage.remove();
         return;
       }
+      // 측정에 실패하면 숨김 상태를 유지하고 ResizeObserver가 크기 확보 후 다시 적용합니다.
       fitTableToScreen();
-      nextStage.style.visibility="visible";
-      if(historyView) drawHistoryArrows(wrap,name);
-      if (previousStage && previousStage !== nextStage) previousStage.remove();
-      sheetHost.scrollTop=0;
-      sheetHost.scrollLeft=0;
     });
   }
   function lettersToNumber(letters){let n=0;for(const ch of letters)n=n*26+ch.charCodeAt(0)-64;return n;}
