@@ -684,15 +684,12 @@
           adjustedWidth + "px", "important");
       }
     });
-    // 반기 셀은 별도 테이블 경계 모델의 실제 border로 표시합니다.
-    // transform 배율에 맞춰 논리 테두리를 역산해 화면에서는 일정한 두께를 유지합니다.
-    const halfLineWidth = "6px";
+    // 반기 셀은 레이아웃 폭을 차지하지 않는 안쪽 outline으로 강조합니다.
+    // 35% 축소에서도線이 흐려지지 않도록 논리 두께를 확보하고,
+    // 기존 셀 테두리는 기본 두께로 유지해 글자 영역을 침범하지 않습니다.
     renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
-      for (const side of ["Top","Right","Bottom","Left"]) {
-        cell.style.setProperty("border-" + side.toLowerCase() + "-width", halfLineWidth, "important");
-        cell.style.setProperty("border-" + side.toLowerCase() + "-style", "solid", "important");
-        cell.style.setProperty("border-" + side.toLowerCase() + "-color", "#050608", "important");
-      }
+      cell.style.setProperty("outline", "7px solid #050608", "important");
+      cell.style.setProperty("outline-offset", "-7px", "important");
       cell.style.setProperty("background-image", "none", "important");
     });
     // CSS zoom 대신 transform을 사용하고, 부모에는 축소된 실제 점유 크기만 지정합니다.
