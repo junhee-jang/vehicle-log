@@ -667,7 +667,10 @@
     sheetHost.addEventListener("touchcancel",endPinch,{passive:true});
   }
   function updateHalfYearBorderOverlay() {
-    if (!renderedTable || !tableStage) return;
+    if (!renderedTable || !tableStage) {
+      if (zoomLabel) zoomLabel.textContent = Math.round(viewScale * 100) + "% · 반기 0 · 표시 0";
+      return;
+    }
     if (!borderOverlay || borderOverlay.parentNode !== tableStage) {
       borderOverlay = document.createElement("div");
       borderOverlay.className = "inspection-halfyear-overlay";
@@ -680,7 +683,9 @@
     }
     borderOverlay.replaceChildren();
     const stageRect = tableStage.getBoundingClientRect();
-    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
+    const cells = [...renderedTable.querySelectorAll("td.inspection-halfyear-cell")];
+    let drawn = 0;
+    cells.forEach(cell => {
       const rect = cell.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const frame = document.createElement("span");
@@ -695,7 +700,10 @@
         pointerEvents: "none"
       });
       borderOverlay.appendChild(frame);
+      drawn++;
     });
+    if (zoomLabel) zoomLabel.textContent =
+      Math.round(viewScale * 100) + "% · 반기 " + cells.length + " · 표시 " + drawn;
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
@@ -718,7 +726,6 @@
     tableStage.style.width = Math.max(1, Math.ceil(baseWidth * scale)) + "px";
     tableStage.style.height = Math.max(1, Math.ceil(baseHeight * scale)) + "px";
     updateHalfYearBorderOverlay();
-    if (zoomLabel) zoomLabel.textContent = Math.round(viewScale * 100) + "%";
   }
   function fitTableToScreen() {
     if (!renderedTable || !tableStage) return false;
