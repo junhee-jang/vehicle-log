@@ -705,6 +705,8 @@
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const computed = window.getComputedStyle(cell);
+        // 반기 셀 테두리는 아래 사각 프레임이 전담하므로 중복 굵은선을 만들지 않습니다.
+        if (cell.classList.contains("inspection-halfyear-cell")) return;
         sides.forEach(([side, widthProp, styleProp, orientation]) => {
           const sourceWidth = Number(cell.dataset["inspectionBaseBorder" + side + "Width"]) || 0;
           if (sourceWidth < 2 || computed[widthProp] === "0px" || computed[styleProp] === "none") return;
@@ -765,7 +767,7 @@
           width: rect.width + "px",
           height: rect.height + "px",
           boxSizing: "border-box",
-          border: "2px solid #050608",
+          border: "1.5px solid #050608",
           pointerEvents: "none"
         });
         borderOverlay.appendChild(frame);
