@@ -684,7 +684,7 @@
     overlay.setAttribute("height", String(height));
     overlay.setAttribute("viewBox", "0 0 " + width + " " + height);
     overlay.replaceChildren();
-    renderedTable.querySelectorAll(".inspection-event-inspection-event-half").forEach(event => {
+    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(event => {
       const cell = event.closest("td");
       if (!cell) return;
       const rect = cell.getBoundingClientRect();
