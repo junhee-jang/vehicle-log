@@ -139,7 +139,6 @@
     historyButton.textContent = "변경이력 보기";
     uploadButton.classList.remove("is-loaded");
     renderedTable = null; tableStage = null; borderOverlay = null;
-    document.getElementById("inspectionHalfYearViewportOverlay")?.remove();
     tabs.replaceChildren();
     sheetHost.innerHTML = '<div class="inspection-sheet-placeholder">선택한 월의 엑셀 파일을 업로드하면 여기에 표시됩니다.</div>';
     document.getElementById("inspectionPlanZoom")?.remove();
@@ -667,58 +666,16 @@
     sheetHost.addEventListener("touchend",endPinch,{passive:true});
     sheetHost.addEventListener("touchcancel",endPinch,{passive:true});
   }
-  let halfYearOverlayFrame = 0;
-  function scheduleHalfYearBorderOverlay() {
-    if (halfYearOverlayFrame) return;
-    halfYearOverlayFrame = requestAnimationFrame(() => {
-      halfYearOverlayFrame = 0;
-      drawHalfYearBorderOverlay();
+  function applyHalfYearCellEmphasis(scale) {
+    // transform 기반 축소 대신 CSS zoom 레이아웃을 사용합니다.
+    // 반기 셀 강조선은 zoom 배율만큼 역산한 outline으로 셀 자체에 그립니다.
+    const screenWidth = 3.5;
+    const sourceWidth = screenWidth / scale;
+    const sourceInset = 1.5 / scale;
+    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
+      cell.style.setProperty("outline", sourceWidth + "px solid #050608", "important");
+      cell.style.setProperty("outline-offset", "-" + sourceInset + "px", "important");
     });
-  }
-  function drawHalfYearBorderOverlay() {
-    document.getElementById("inspectionHalfYearViewportOverlay")?.remove();
-    if (!renderedTable || !tableStage || tableStage.style.visibility === "hidden") return;
-    const cells = [...renderedTable.querySelectorAll("td.inspection-halfyear-cell")];
-    if (!cells.length) return;
-
-    // 표의 내부 레이어가 아닌 문서 최상위 고정 레이어에 화면 좌표로 직접 그립니다.
-    // 부모의 transform, overflow, stacking context와 분리해 35%에서도 선 두께를 유지합니다.
-    const viewportWidth = Math.max(1, window.innerWidth);
-    const viewportHeight = Math.max(1, window.innerHeight);
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.id = "inspectionHalfYearViewportOverlay";
-    svg.setAttribute("viewBox", "0 0 " + viewportWidth + " " + viewportHeight);
-    svg.setAttribute("width", String(viewportWidth));
-    svg.setAttribute("height", String(viewportHeight));
-    svg.setAttribute("aria-hidden", "true");
-    Object.assign(svg.style, {
-      position: "fixed",
-      left: "0",
-      top: "0",
-      width: "100vw",
-      height: "100vh",
-      overflow: "hidden",
-      pointerEvents: "none",
-      zIndex: "9999"
-    });
-
-    cells.forEach(cell => {
-      const rect = cell.getBoundingClientRect();
-      if (rect.right <= 0 || rect.bottom <= 0 ||
-          rect.left >= viewportWidth || rect.top >= viewportHeight) return;
-      const inset = 1.5;
-      const box = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-      box.setAttribute("x", String(Math.round(rect.left) + inset));
-      box.setAttribute("y", String(Math.round(rect.top) + inset));
-      box.setAttribute("width", String(Math.max(0.5, rect.width - inset * 2)));
-      box.setAttribute("height", String(Math.max(0.5, rect.height - inset * 2)));
-      box.setAttribute("fill", "none");
-      box.setAttribute("stroke", "#050608");
-      box.setAttribute("stroke-width", "3.5");
-      box.setAttribute("shape-rendering", "crispEdges");
-      svg.appendChild(box);
-    });
-    document.body.appendChild(svg);
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
@@ -737,13 +694,15 @@
           adjustedWidth + "px", "important");
       }
     });
-    const w = renderedTable.offsetWidth || renderedTable.scrollWidth || 1;
-    const h = renderedTable.offsetHeight || renderedTable.scrollHeight || 1;
-    tableStage.style.width = Math.max(1, w * viewScale) + "px";
-    tableStage.style.height = Math.max(1, h * viewScale) + "px";
+    // 표 전체를 transform으로 합성하지 않고 CSS zoom 레이아웃으로 축소합니다.
+    // 축소된 최종 레이아웃에서 셀 테두리와 글자를 다시 배치합니다.
+    renderedTable.style.transform = "none";
     renderedTable.style.transformOrigin = "top left";
-    renderedTable.style.transform = "scale(" + viewScale + ")";
-    drawHalfYearBorderOverlay();
+    renderedTable.style.zoom = String(scale);
+    applyHalfYearCellEmphasis(scale);
+    const rect = renderedTable.getBoundingClientRect();
+    tableStage.style.width = Math.max(1, rect.width) + "px";
+    tableStage.style.height = Math.max(1, rect.height) + "px";
     if (zoomLabel) zoomLabel.textContent = Math.round(viewScale * 100) + "%";
   }
   function fitTableToScreen() {
@@ -762,7 +721,6 @@
     applyTableScale();
     // 측정 및 배율 적용이 끝난 경우에만 새 시트를 노출하고 이전 시트를 정리합니다.
     tableStage.style.visibility = "visible";
-    drawHalfYearBorderOverlay();
     const previousStage = tableStage._previousStage;
     if (previousStage && previousStage !== tableStage) previousStage.remove();
     tableStage._previousStage = null;
@@ -978,9 +936,6 @@
   }
   function lettersToNumber(letters){let n=0;for(const ch of letters)n=n*26+ch.charCodeAt(0)-64;return n;}
   window.addEventListener("resize", () => requestAnimationFrame(fitTableToScreen));
-  // 내부 스크롤과 문서 스크롤에 맞춰 최상위 반기 테두리 레이어를 다시 배치합니다.
-  sheetHost.addEventListener("scroll", scheduleHalfYearBorderOverlay, {passive:true});
-  window.addEventListener("scroll", scheduleHalfYearBorderOverlay, {passive:true, capture:true});
   // 점검계획표 메뉴가 처음 열릴 때 숨김 상태에서 읽어 둔 표도 다시 측정한다.
   if (window.ResizeObserver) {
     const inspectionResizeObserver = new ResizeObserver(() => {
