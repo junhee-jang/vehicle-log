@@ -686,7 +686,7 @@
     });
     // 반기 셀은 별도 테이블 경계 모델의 실제 border로 표시합니다.
     // transform 배율에 맞춰 논리 테두리를 역산해 화면에서는 일정한 두께를 유지합니다.
-    const halfLineWidth = (4 / scale).toFixed(3) + "px";
+    const halfLineWidth = "6px";
     renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
       for (const side of ["Top","Right","Bottom","Left"]) {
         cell.style.setProperty("border-" + side.toLowerCase() + "-width", halfLineWidth, "important");
