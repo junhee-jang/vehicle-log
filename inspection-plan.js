@@ -588,6 +588,25 @@
       if (sourceWidth > 0) element.style[cssSide] = borderCss(border);
     }
   }
+  function adjustEquipmentLabelBorder(element, officeName, equipmentName) {
+    if (String(equipmentName || "").trim() !== "축중기") return;
+    const setSide = (side, width) => {
+      const cap = side[0].toUpperCase() + side.slice(1);
+      element.style["border" + cap] = width + "px solid #333333";
+      element.dataset["inspectionBaseBorder" + cap + "Width"] = String(width);
+    };
+    const office = String(officeName || "").replace(/\\s/g, "").trim();
+    if (office === "오창") {
+      // 오창 축중기 우측선이 위·아래 행의 구분선과 끊겨 보이지 않도록 연결합니다.
+      setSide("right", 2);
+    } else if (office === "서청주") {
+      // 서청주 축중기 우측선만 한 단계 가늘게 표시합니다.
+      setSide("right", 1);
+    } else if (office === "회인") {
+      // 회인의 ㄷ자 형태 테두리는 우측선과 같은 굵기로 네 면을 통일합니다.
+      ["top", "right", "bottom", "left"].forEach(side => setSide(side, 2));
+    }
+  }
   function cellCss(cell) {
     const s = cell.style || {};
     const parts = [];
@@ -916,6 +935,7 @@
         const borderEndRow = isAll&&i===0&&branchMerge ? sheet.getRow(branchMerge.end) : row;
         const borderEndCol = horizontalMerge ? horizontalMerge.endCol : sourceCol;
         applyCellBorders(td,row.getCell(sourceCol),borderEndRow.getCell(borderEndCol));
+        if (i === leftColumns.length - 1) adjustEquipmentLabelBorder(td, labelValues[officeIndex], value);
         tr.appendChild(td);
         if(horizontalMerge)i+=horizontalMerge.endCol-horizontalMerge.startCol;
       }
