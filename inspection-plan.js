@@ -691,42 +691,38 @@
     const lowZoom = viewScale < 0.6;
     let drawn = 0;
     let thickCells = 0;
-    const addLine = (left, top, width, height) => {
-      const line = document.createElement("span");
-      Object.assign(line.style, {
-        position: "absolute",
-        left: Math.round(left) + "px",
-        top: Math.round(top) + "px",
-        width: Math.max(1, Math.round(width)) + "px",
-        height: Math.max(1, Math.round(height)) + "px",
-        background: "#050608",
-        pointerEvents: "none"
-      });
-      borderOverlay.appendChild(line);
-      drawn++;
-    };
     if (lowZoom) {
-      // 저배율에서는 일정 내용이 있고, 원본 셀의 여러 방향에 명시적 굵은 테두리가 있는
-      // 개별 일정 셀만 후보로 삼습니다. 지사 경계선과 빈 날짜 칸의 굵은 선은 보강하지 않습니다.
+      // 원본에서 3면 이상 굵은 테두리로 지정된 일정 셀은 하나의 사각형으로 보강해
+      // 선분이 모서리에서 겹치거나 어긋나지 않게 합니다. 빈 칸/지사 경계선은 대상에서 제외합니다.
       allDateCells.forEach(cell => {
         if (!(cell.textContent || "").trim()) return;
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
-        const sides = [
-          ["Top", rect.left - stageRect.left, rect.top - stageRect.top, rect.width, 1, "borderTopWidth", "borderTopStyle"],
-          ["Right", rect.right - stageRect.left - 1, rect.top - stageRect.top, 1, rect.height, "borderRightWidth", "borderRightStyle"],
-          ["Bottom", rect.left - stageRect.left, rect.bottom - stageRect.top - 1, rect.width, 1, "borderBottomWidth", "borderBottomStyle"],
-          ["Left", rect.left - stageRect.left, rect.top - stageRect.top, 1, rect.height, "borderLeftWidth", "borderLeftStyle"]
-        ];
         const computed = window.getComputedStyle(cell);
-        const thickSides = sides.filter(([side, left, top, width, height, widthProp, styleProp]) => {
+        const thickSides = [
+          ["Top", "borderTopWidth", "borderTopStyle"],
+          ["Right", "borderRightWidth", "borderRightStyle"],
+          ["Bottom", "borderBottomWidth", "borderBottomStyle"],
+          ["Left", "borderLeftWidth", "borderLeftStyle"]
+        ].filter(([side, widthProp, styleProp]) => {
           const sourceWidth = Number(cell.dataset["inspectionBaseBorder" + side + "Width"]) || 0;
           return sourceWidth >= 2 && computed[widthProp] !== "0px" && computed[styleProp] !== "none";
         });
-        // 개별 일정 상자처럼 3면 이상이 원본 굵은 테두리인 경우에만 해당 면을 보강합니다.
         if (thickSides.length < 3) return;
+        const frame = document.createElement("span");
+        Object.assign(frame.style, {
+          position: "absolute",
+          left: (rect.left - stageRect.left) + "px",
+          top: (rect.top - stageRect.top) + "px",
+          width: rect.width + "px",
+          height: rect.height + "px",
+          boxSizing: "border-box",
+          border: "1px solid #050608",
+          pointerEvents: "none"
+        });
+        borderOverlay.appendChild(frame);
         thickCells++;
-        thickSides.forEach(([side, left, top, width, height]) => addLine(left, top, width, height));
+        drawn++;
       });
     } else {
       cells.forEach(cell => {
@@ -855,23 +851,6 @@
     const tbody=document.createElement("tbody");
     const merges=(sheet.model.merges||[]).map(x=>{const m=x.match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);return m?{start:Number(m[2]),end:Number(m[4]),startCol:lettersToNumber(m[1]),endCol:lettersToNumber(m[3]),col:m[1]}:null;}).filter(Boolean);
     const firstDataRow=6;
-    function branchHasHalfYear(rowNumber) {
-      let start=firstDataRow, end=sheet.rowCount;
-      if(isAll) {
-        const branchGroup=merges.find(m=>m.col==="B"&&m.startCol===2&&m.endCol===2&&m.start<m.end&&rowNumber>=m.start&&rowNumber<=m.end);
-        if(branchGroup){start=branchGroup.start;end=branchGroup.end;}
-      }
-      for(let scanRow=start;scanRow<=end;scanRow++) {
-        const scan=sheet.getRow(scanRow);
-        if(dateColumns.some(({col})=>/□|반기/.test(cellText(scan.getCell(col))))) return true;
-      }
-      return false;
-    }
-    const branchHalfYearCache=new Map();
-    function hasHalfYearForRow(rowNumber) {
-      if(!branchHalfYearCache.has(rowNumber)) branchHalfYearCache.set(rowNumber,branchHasHalfYear(rowNumber));
-      return branchHalfYearCache.get(rowNumber);
-    }
     for(let r=firstDataRow;r<=sheet.rowCount;r++){
       const row=sheet.getRow(r);
       const labelValues=leftColumns.map(c=>cellText(row.getCell(c)));
@@ -914,20 +893,12 @@
         td.dataset.sourceCol=String(col);
         td.dataset.day=String(day);
         td.dataset.sheetName=name;
-        const isHoeinRow = leftColumns.some(letter => /회인/.test(cellText(row.getCell(letter))));
         const value=cellText(row.getCell(col));
         const kind=value ? scheduleKind(value) : "monthly";
         if (kind === "half") td.classList.add("inspection-halfyear-cell");
-        if (kind === "deviation") {
-          // (편) 편차점검도 원본 엑셀 셀의 네 방향 테두리를 그대로 적용
-          td.classList.add("inspection-deviation-cell");
-          applyCellBorders(td,row.getCell(col));
-        } else if (day === 10 && isHoeinRow && !hasHalfYearForRow(r)) {
-          // 반기점검이 없는 지사/시트의 회인 10일 셀에 남는 불필요한 굵은 테두리 제거
-          td.style.setProperty("border", "0", "important");
-        } else {
-          applyCellBorders(td,row.getCell(col));
-        }
+        if (kind === "deviation") td.classList.add("inspection-deviation-cell");
+        // 모든 날짜 셀은 예외 없이 원본 엑셀의 테두리를 그대로 적용합니다.
+        applyCellBorders(td,row.getCell(col));
         if(offDays.has(day))td.classList.add('inspection-offday-shade');
         if(value){
           const chip=document.createElement("div");
