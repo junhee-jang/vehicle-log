@@ -684,14 +684,8 @@
           adjustedWidth + "px", "important");
       }
     });
-    // 반기 셀은 레이아웃 폭을 차지하지 않는 안쪽 outline으로 강조합니다.
-    // 35% 축소에서도線이 흐려지지 않도록 논리 두께를 확보하고,
-    // 기존 셀 테두리는 기본 두께로 유지해 글자 영역을 침범하지 않습니다.
-    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
-      cell.style.setProperty("outline", "7px solid #050608", "important");
-      cell.style.setProperty("outline-offset", "-7px", "important");
-      cell.style.setProperty("background-image", "none", "important");
-    });
+    // 반기 전용 프레임은 셀 내부의 독립 요소로 렌더링합니다.
+    // 테이블 셀 테두리/outline의 축소 래스터화와 분리해 35%에서도 이중선 형태를 유지합니다.
     // CSS zoom 대신 transform을 사용하고, 부모에는 축소된 실제 점유 크기만 지정합니다.
     // offsetWidth/offsetHeight는 transform 전 크기이므로 배율 변경 때 누적 오차가 생기지 않습니다.
     const baseWidth = renderedTable.offsetWidth || renderedTable.scrollWidth;
@@ -883,6 +877,19 @@
           tag.textContent="배정 필요";
           td.appendChild(tag);
           td.classList.add("inspection-cell-pending");
+        }
+        if (kind === "half") {
+          const frame = document.createElement("span");
+          frame.className = "inspection-halfyear-frame";
+          frame.setAttribute("aria-hidden", "true");
+          frame.style.position = "absolute";
+          frame.style.inset = "1px";
+          frame.style.boxSizing = "border-box";
+          frame.style.border = "5px double #050608";
+          frame.style.pointerEvents = "none";
+          frame.style.zIndex = "3";
+          td.style.position = "relative";
+          td.appendChild(frame);
         }
         if(!historyView){
           td.addEventListener("click",()=>handleScheduleCellClick(td));
