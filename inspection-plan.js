@@ -667,49 +667,17 @@
     sheetHost.addEventListener("touchcancel",endPinch,{passive:true});
   }
   function drawHalfYearBorderOverlay() {
-    if (!renderedTable || !tableStage) return;
-    // 반기 테두리는 축소되는 표 안이 아니라, 표와 같은 stage의 독립 SVG에 화면 좌표로 그립니다.
-    // 따라서 35% 배율에서도 선 두께가 CSS 화면 픽셀 기준으로 유지됩니다.
-    tableStage.querySelector(".inspection-halfyear-screen-overlay")?.remove();
-    const cells = [...renderedTable.querySelectorAll("td.inspection-halfyear-cell")];
-    if (!cells.length) return;
-
-    const stageRect = tableStage.getBoundingClientRect();
-    const width = Math.max(1, tableStage.clientWidth || Number.parseFloat(tableStage.style.width) || stageRect.width);
-    const height = Math.max(1, tableStage.clientHeight || Number.parseFloat(tableStage.style.height) || stageRect.height);
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "inspection-halfyear-screen-overlay");
-    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
-    svg.setAttribute("width", String(width));
-    svg.setAttribute("height", String(height));
-    svg.setAttribute("aria-hidden", "true");
-    Object.assign(svg.style, {
-      position: "absolute",
-      left: "0",
-      top: "0",
-      width: width + "px",
-      height: height + "px",
-      overflow: "visible",
-      pointerEvents: "none",
-      zIndex: "20"
+    if (!renderedTable) return;
+    // SVG 좌표를 따로 환산하지 않고 각 반기 셀 자체에 inset shadow를 적용합니다.
+    // 표 전체가 축소되는 비율만큼 CSS 선 두께를 역보정해 화면에서는 항상 같은 굵기로 보이게 합니다.
+    tableStage?.querySelector(".inspection-halfyear-screen-overlay")?.remove();
+    const scale = Math.max(0.01, Number(viewScale) || 1);
+    const screenBorderWidth = 3.2;
+    const sourceBorderWidth = screenBorderWidth / scale;
+    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
+      cell.style.setProperty("box-shadow",
+        "inset 0 0 0 " + sourceBorderWidth + "px #050608", "important");
     });
-
-    cells.forEach(cell => {
-      const rect = cell.getBoundingClientRect();
-      const inset = 1.25;
-      const box = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-      box.setAttribute("x", String(rect.left - stageRect.left + inset));
-      box.setAttribute("y", String(rect.top - stageRect.top + inset));
-      box.setAttribute("width", String(Math.max(0.5, rect.width - inset * 2)));
-      box.setAttribute("height", String(Math.max(0.5, rect.height - inset * 2)));
-      box.setAttribute("fill", "none");
-      box.setAttribute("stroke", "#050608");
-      box.setAttribute("stroke-width", "2.5");
-      box.setAttribute("vector-effect", "non-scaling-stroke");
-      box.setAttribute("shape-rendering", "geometricPrecision");
-      svg.appendChild(box);
-    });
-    tableStage.appendChild(svg);
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
