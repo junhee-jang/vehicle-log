@@ -24,7 +24,7 @@
 @media(max-width:560px){.inspection-sheet-shell{height:calc(100vh - 285px);max-height:none;min-height:200px}}
 
 /* Custom monthly inspection calendar (source workbook is data only) */
-.inspection-calendar-wrap{width:max-content;min-width:100%;transform-origin:top left;background:#fff;color:#18202a;padding:5px;box-sizing:border-box}
+.inspection-calendar-wrap{width:max-content;min-width:0;max-width:none;transform-origin:top left;background:#fff;color:#18202a;padding:5px;box-sizing:border-box}
 .inspection-calendar-table{border-collapse:collapse;table-layout:fixed;width:max-content;min-width:0;background:#fff;color:#18202a;font-family:Arial,"Malgun Gothic",sans-serif}
 .inspection-calendar-title{caption-side:top;text-align:center;font-weight:800;font-size:17px;padding:8px 4px 10px;color:#18202a;white-space:nowrap}
 .inspection-calendar-table th,.inspection-calendar-table td{border:1px solid #59616b;box-sizing:border-box;padding:2px 1px;text-align:center;vertical-align:middle}
