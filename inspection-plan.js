@@ -666,21 +666,11 @@
     sheetHost.addEventListener("touchend",endPinch,{passive:true});
     sheetHost.addEventListener("touchcancel",endPinch,{passive:true});
   }
-  function applyHalfYearCellEmphasis(scale) {
-    // transform 기반 축소 대신 CSS zoom 레이아웃을 사용합니다.
-    // 반기 셀 강조선은 zoom 배율만큼 역산한 outline으로 셀 자체에 그립니다.
-    const screenWidth = 3.5;
-    const sourceWidth = screenWidth / scale;
-    const sourceInset = 1.5 / scale;
-    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
-      cell.style.setProperty("outline", sourceWidth + "px solid #050608", "important");
-      cell.style.setProperty("outline-offset", "-" + sourceInset + "px", "important");
-    });
-  }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
     const scale = Math.min(1, Math.max(0.01, viewScale));
-    // 일반 격자선만 표와 함께 축소하고, 반기 테두리는 별도 화면 좌표 SVG로 다시 그립니다.
+    // 실제 셀 테두리를 CSS zoom으로 축소합니다. 반기 셀은 렌더 단계에서
+    // 6px 이중선으로 지정하므로 별도 outline/overlay가 필요하지 않습니다.
     const minimumThinScreenWidth = 0.6;
     renderedTable.querySelectorAll("th,td").forEach(element => {
       for (const side of ["Top","Right","Bottom","Left"]) {
@@ -699,7 +689,6 @@
     renderedTable.style.transform = "none";
     renderedTable.style.transformOrigin = "top left";
     renderedTable.style.zoom = String(scale);
-    applyHalfYearCellEmphasis(scale);
     const rect = renderedTable.getBoundingClientRect();
     tableStage.style.width = Math.max(1, rect.width) + "px";
     tableStage.style.height = Math.max(1, rect.height) + "px";
@@ -858,6 +847,15 @@
           td.style.setProperty("border", "0", "important");
         } else {
           applyCellBorders(td,row.getCell(col));
+        }
+        if (kind === "half") {
+          // 반기 표시는 셀 자체의 실제 collapsed-table border로 렌더링합니다.
+          // 6px는 CSS zoom 35%에서도 약 2.1px로 남아 일반 격자선과 구분됩니다.
+          for (const side of ["Top","Right","Bottom","Left"]) {
+            td.dataset["inspectionBaseBorder" + side + "Width"] = "6";
+          }
+          td.style.setProperty("border-style", "double", "important");
+          td.style.setProperty("border-color", "#050608", "important");
         }
         if(offDays.has(day))td.classList.add('inspection-offday-shade');
         if(value){
