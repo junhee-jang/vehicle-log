@@ -696,18 +696,17 @@
       // 반기 표시와 같은 1px 화면선으로 보강합니다. 기본 격자선은 대상이 아닙니다.
       const seenLines = new Set();
       const sides = [
-        ["Top", "borderTopWidth", "borderTopStyle", "horizontal"],
-        ["Right", "borderRightWidth", "borderRightStyle", "vertical"],
-        ["Bottom", "borderBottomWidth", "borderBottomStyle", "horizontal"],
-        ["Left", "borderLeftWidth", "borderLeftStyle", "vertical"]
+        ["Top", "horizontal"],
+        ["Right", "vertical"],
+        ["Bottom", "horizontal"],
+        ["Left", "vertical"]
       ];
       renderedTable.querySelectorAll("th,td").forEach(cell => {
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
-        const computed = window.getComputedStyle(cell);
         // 반기 셀 테두리는 아래 사각 프레임이 전담하므로 중복 굵은선을 만들지 않습니다.
         if (cell.classList.contains("inspection-halfyear-cell")) return;
-        sides.forEach(([side, widthProp, styleProp, orientation]) => {
+        sides.forEach(([side, orientation]) => {
           const sourceWidth = Number(cell.dataset["inspectionBaseBorder" + side + "Width"]) || 0;
           // 원본 엑셀에서 굵게 지정된 선은 축소 배율에서 계산된 CSS 폭과 무관하게 보강합니다.
           if (sourceWidth < 2) return;
