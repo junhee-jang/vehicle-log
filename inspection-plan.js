@@ -728,7 +728,7 @@
         thickCells++;
         thickSides.forEach(([side, left, top, width, height]) => addLine(left, top, width, height));
       });
-    }
+    } else {
       cells.forEach(cell => {
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
