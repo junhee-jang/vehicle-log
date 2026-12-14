@@ -588,25 +588,6 @@
       if (sourceWidth > 0) element.style[cssSide] = borderCss(border);
     }
   }
-  function adjustEquipmentLabelBorder(element, officeName, equipmentName) {
-    if (String(equipmentName || "").trim() !== "축중기") return;
-    const setSide = (side, width) => {
-      const cap = side[0].toUpperCase() + side.slice(1);
-      element.style["border" + cap] = width + "px solid #333333";
-      element.dataset["inspectionBaseBorder" + cap + "Width"] = String(width);
-    };
-    const office = String(officeName || "").trim();
-    if (office === "오창") {
-      // 오창 축중기 우측선이 위·아래 행의 구분선과 끊겨 보이지 않도록 연결합니다.
-      setSide("right", 2);
-    } else if (office === "서청주") {
-      // 서청주 축중기 우측선만 한 단계 가늘게 표시합니다.
-      setSide("right", 1);
-    } else if (office === "회인") {
-      // 회인의 ㄷ자 형태 테두리는 우측선과 같은 굵기로 네 면을 통일합니다.
-      ["top", "right", "bottom", "left"].forEach(side => setSide(side, 2));
-    }
-  }
   function cellCss(cell) {
     const s = cell.style || {};
     const parts = [];
@@ -935,7 +916,6 @@
         const borderEndRow = isAll&&i===0&&branchMerge ? sheet.getRow(branchMerge.end) : row;
         const borderEndCol = horizontalMerge ? horizontalMerge.endCol : sourceCol;
         applyCellBorders(td,row.getCell(sourceCol),borderEndRow.getCell(borderEndCol));
-        if (i === leftColumns.length - 1) adjustEquipmentLabelBorder(td, labelValues[officeIndex], value);
         tr.appendChild(td);
         if(horizontalMerge)i+=horizontalMerge.endCol-horizontalMerge.startCol;
       }
@@ -1039,8 +1019,48 @@
     inspectionResizeObserver.observe(sheetHost);
     if (page) inspectionResizeObserver.observe(page);
   }
+  function diagnoseWorkbookBorders(wb) {
+    const groups = new Map();
+    const sideNames = ["top", "right", "bottom", "left"];
+    wb.worksheets.forEach(sheet => {
+      const isAll = sheet.name === "전체";
+      const officeCol = isAll ? 3 : 2;
+      const equipmentCol = isAll ? 4 : 3;
+      for (let rowNumber = 6; rowNumber <= sheet.rowCount; rowNumber++) {
+        const row = sheet.getRow(rowNumber);
+        const office = cellText(row.getCell(officeCol));
+        const equipment = cellText(row.getCell(equipmentCol));
+        if (!office || !equipment) continue;
+        const key = office + "\\u001f" + equipment;
+        const cell = row.getCell(equipmentCol);
+        const widths = Object.fromEntries(sideNames.map(side =>
+          [side, borderWidthPx(cell.border?.[side])]));
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push({ sheet: sheet.name, address: cell.address, widths });
+      }
+    });
+    const findings = [];
+    for (const [key, entries] of groups) {
+      if (entries.length < 2) continue;
+      for (const side of sideNames) {
+        const distinct = [...new Set(entries.map(entry => entry.widths[side]))];
+        if (distinct.length < 2) continue;
+        findings.push({
+          item: key.replace("\\u001f", " / "),
+          side,
+          observations: entries.map(entry => ({
+            sheet: entry.sheet, cell: entry.address, width: entry.widths[side]
+          }))
+        });
+      }
+    }
+    return findings;
+  }
   function showWorkbook(wb, name) {
     workbook=wb; currentWorkbook=wb; workbookName=name; selectedSheet=wb.worksheets[0]?.name || "";
+    const borderFindings = diagnoseWorkbookBorders(wb);
+    window.inspectionPlanBorderDiagnosis = borderFindings;
+    console.info("[점검계획표 테두리 진단] 원본은 수정하지 않음", borderFindings);
     historyView=false; selectedCell=null;
     historyButton.textContent="변경이력 보기";
     tabs.replaceChildren();
@@ -1059,7 +1079,7 @@
     if(nextSheetButton) nextSheetButton.onclick=()=>{const names=sheetNames(),index=names.indexOf(selectedSheet);if(index>=0&&index<names.length-1)renderSheet(names[index+1]);};
     if(lastSheetButton) lastSheetButton.onclick=()=>renderSheet(sheetNames()[sheetNames().length-1]);
     if(selectedSheet) renderSheet(selectedSheet);
-    setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개");
+    setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개 · 테두리 불일치 후보 " + borderFindings.length + "건 (원본 유지)");
   }
   monthInput.addEventListener("change",()=>loadSavedMonth(monthInput.value));
   historyButton.addEventListener("click",()=>{
