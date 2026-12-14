@@ -702,9 +702,10 @@
     renderedTable.style.transform = "none";
     renderedTable.style.transformOrigin = "top left";
     renderedTable.style.zoom = String(scale);
-    const rect = renderedTable.getBoundingClientRect();
-    tableStage.style.width = Math.max(1, rect.width) + "px";
-    tableStage.style.height = Math.max(1, rect.height) + "px";
+    // 축소된 getBoundingClientRect() 값을 부모의 CSS 크기로 되먹임하지 않습니다.
+    // 되먹임하면 다음 배율 변경 때 min-width:100%와 결합해 빈 여백이 누적됩니다.
+    tableStage.style.removeProperty("width");
+    tableStage.style.removeProperty("height");
     if (zoomLabel) zoomLabel.textContent = Math.round(viewScale * 100) + "%";
   }
   function fitTableToScreen() {
