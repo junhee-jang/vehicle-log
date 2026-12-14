@@ -103,7 +103,7 @@
     .inspection-month-info{grid-column:1/-1;min-width:0;color:#9eacbc;font-size:11px;line-height:1.4}
     .inspection-calendar-cell{position:relative;cursor:pointer}
     .inspection-calendar-cell.inspection-halfyear-cell{isolation:isolate}
-    .inspection-calendar-cell.inspection-halfyear-cell::after{content:"";position:absolute;inset:2px;box-sizing:border-box;border:var(--inspection-half-border-width,13px) solid #050608;pointer-events:none;z-index:5}
+    .inspection-calendar-cell.inspection-halfyear-cell::after{content:"";position:absolute;inset:var(--inspection-half-border-inset,7px);box-sizing:border-box;border:var(--inspection-half-border-width,7px) solid #050608;pointer-events:none;z-index:5}
     .inspection-calendar-cell.inspection-cell-selected{outline:3px solid #42a5f5!important;outline-offset:-3px;background-color:#dceeff!important}
     .inspection-pending-tag{display:block;margin-top:2px;padding:1px 2px;border-radius:3px;background:#b4232e;color:#fff;font-size:8px;font-weight:800;line-height:1.25;white-space:nowrap}
     .inspection-history-arrows{position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:5}
@@ -397,23 +397,6 @@
     }
     return null;
   }
-  function clearMovedCellBorder(sheet,rowNumber,sourceCol) {
-    const header = sheet.getRow(5);
-    const dateCols = [];
-    for (let col=1; col<=sheet.columnCount; col++) {
-      const day = Number(cellText(header.getCell(col)));
-      if (Number.isInteger(day) && day>=1 && day<=31) dateCols.push(col);
-    }
-    const sourceIndex = dateCols.indexOf(sourceCol);
-    const neighborCol = sourceIndex > 0 ? dateCols[sourceIndex-1]
-      : sourceIndex >= 0 && sourceIndex < dateCols.length-1 ? dateCols[sourceIndex+1] : 0;
-    if (!neighborCol) return;
-    const source = sheet.getRow(rowNumber).getCell(sourceCol);
-    const neighbor = sheet.getRow(rowNumber).getCell(neighborCol);
-    // 일정 이동으로 원본 칸이 비면 주변 날짜 칸의 일반 격자 테두리만 가져옵니다.
-    // 글꼴·채우기 등 나머지 원본 셀 서식은 그대로 보존합니다.
-    source.border = cloneValue(neighbor.border || {});
-  }
   async function performMove(sourceItem,targetItem){
     if(moveBusy)return;
     moveBusy=true;updateActionButtons();
@@ -449,12 +432,10 @@
         mirrorState={sheet_name:counterpart.sheet.name,row:counterpart.row,source_col:counterpart.sourceCol,target_col:mirrorTargetCol,
           source_before:snapshotCell(mirrorSource),target_before:snapshotCell(mirrorTarget)};
         mirrorTarget.value=cloneValue(mirrorSource.value);mirrorTarget.style=cloneValue(mirrorSource.style||{});mirrorTarget.numFmt=mirrorSource.numFmt;mirrorSource.value=null;
-        clearMovedCellBorder(counterpart.sheet,counterpart.row,counterpart.sourceCol);
         mirrorState.source_after=snapshotCell(mirrorSource);mirrorState.target_after=snapshotCell(mirrorTarget);
 
       }
       target.value=cloneValue(source.value);target.style=cloneValue(source.style||{});target.numFmt=source.numFmt;source.value=null;
-      clearMovedCellBorder(sheet,sourceItem.row,sourceItem.col);
       const afterSource=snapshotCell(source),afterTarget=snapshotCell(target);
       const officeCell=sheet.getRow(sourceItem.row).getCell(sheet.name==="전체"?3:2);
       const equipmentCell=sheet.getRow(sourceItem.row).getCell(sheet.name==="전체"?4:3);
@@ -689,13 +670,16 @@
   }
   function drawHalfYearBorderOverlay() {
     if (!renderedTable) return;
-    // SVG 좌표 변환에 의존하지 않고 각 반기 셀 내부에 화면 기준 굵기의 테두리를 직접 표시합니다.
+    // 반기 강조선은 각 셀 내부에만 그립니다. 축소율과 무관하게 화면에서 2.5px로 유지해
+    // 인접 셀로 굵은 가로선이 이어져 보이는 현상을 줄입니다.
     const scale = Math.min(1, Math.max(0.01, viewScale));
-    const cssWidth = 4.5 / scale;
+    const screenLine = 2.5;
+    const cssWidth = screenLine / scale;
+    const cssInset = screenLine / scale;
     renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
       cell.style.setProperty("--inspection-half-border-width", cssWidth + "px");
+      cell.style.setProperty("--inspection-half-border-inset", cssInset + "px");
     });
-    // 이전 방식으로 남아 있는 SVG가 있다면 중복 표시하지 않도록 제거합니다.
     tableStage?.querySelector(".inspection-halfyear-screen-overlay")?.remove();
   }
   function applyTableScale() {
