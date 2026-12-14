@@ -683,6 +683,8 @@
     }
     borderOverlay.replaceChildren();
     const stageRect = tableStage.getBoundingClientRect();
+    const allDateCells = [...renderedTable.querySelectorAll("td.inspection-calendar-cell")];
+    const textCandidates = allDateCells.filter(cell => /□|반기/.test(cell.textContent || ""));
     const cells = [...renderedTable.querySelectorAll("td.inspection-halfyear-cell")];
     let drawn = 0;
     cells.forEach(cell => {
@@ -703,7 +705,8 @@
       drawn++;
     });
     if (zoomLabel) zoomLabel.textContent =
-      Math.round(viewScale * 100) + "% · 반기 " + cells.length + " · 표시 " + drawn;
+      Math.round(viewScale * 100) + "% · " + selectedSheet +
+      " · □문구 " + textCandidates.length + " · 반기 " + cells.length + " · 표시 " + drawn;
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
