@@ -685,6 +685,10 @@
     const stageRect = tableStage.getBoundingClientRect();
     const allDateCells = [...renderedTable.querySelectorAll("td.inspection-calendar-cell")];
     const textCandidates = allDateCells.filter(cell => /□|반기/.test(cell.textContent || ""));
+    // 화면에 보이는 네모 표식이 표준 □ 문자가 아닐 가능성을 확인하기 위한 진단입니다.
+    // 판정 규칙(scheduleKind)은 변경하지 않고, 셀 텍스트의 네모 계열 문자와 코드포인트만 집계합니다.
+    const squareMarks = allDateCells.flatMap(cell => Array.from(cell.textContent || "").filter(char => /[□▢▣■◻◽◾▪▫☐☑☒ㅁ]/u.test(char)));
+    const squareSample = squareMarks[0] ? "U+" + squareMarks[0].codePointAt(0).toString(16).toUpperCase().padStart(4,"0") : "-";
     const cells = [...renderedTable.querySelectorAll("td.inspection-halfyear-cell")];
     let drawn = 0;
     cells.forEach(cell => {
@@ -706,7 +710,7 @@
     });
     if (zoomLabel) zoomLabel.textContent =
       Math.round(viewScale * 100) + "% · " + selectedSheet +
-      " · □문구 " + textCandidates.length + " · 반기 " + cells.length + " · 표시 " + drawn;
+      " · □문구 " + textCandidates.length + " · 네모 " + squareMarks.length + "(" + squareSample + ")" + " · 반기 " + cells.length + " · 표시 " + drawn;
   }
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
