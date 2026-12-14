@@ -595,7 +595,7 @@
       element.style["border" + cap] = width + "px solid #333333";
       element.dataset["inspectionBaseBorder" + cap + "Width"] = String(width);
     };
-    const office = String(officeName || "").replace(/\\s/g, "").trim();
+    const office = String(officeName || "").trim();
     if (office === "오창") {
       // 오창 축중기 우측선이 위·아래 행의 구분선과 끊겨 보이지 않도록 연결합니다.
       setSide("right", 2);
