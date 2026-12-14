@@ -684,28 +684,26 @@
           adjustedWidth + "px", "important");
       }
     });
-    // 표 전체를 transform으로 합성하지 않고 CSS zoom 레이아웃으로 축소합니다.
-    // 축소된 최종 레이아웃에서 셀 테두리와 글자를 다시 배치합니다.
-    // 반기 셀의 네 방향 선은 셀 배경으로 직접 칠합니다.
-    // CSS zoom 적용 후에도 실제 화면에서 항상 약 4px가 되도록 논리 크기를 역산합니다.
+    // 반기 셀은 별도 테이블 경계 모델의 실제 border로 표시합니다.
+    // transform 배율에 맞춰 논리 테두리를 역산해 화면에서는 일정한 두께를 유지합니다.
     const halfLineWidth = (4 / scale).toFixed(3) + "px";
     renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
-      cell.style.setProperty("background-image",
-        "linear-gradient(#050608,#050608),linear-gradient(#050608,#050608),linear-gradient(#050608,#050608),linear-gradient(#050608,#050608)",
-        "important");
-      cell.style.setProperty("background-size",
-        "100% " + halfLineWidth + ",100% " + halfLineWidth + "," + halfLineWidth + " 100%," + halfLineWidth + " 100%",
-        "important");
-      cell.style.setProperty("background-position", "top left,bottom left,top left,top right", "important");
-      cell.style.setProperty("background-repeat", "no-repeat", "important");
+      for (const side of ["Top","Right","Bottom","Left"]) {
+        cell.style.setProperty("border-" + side.toLowerCase() + "-width", halfLineWidth, "important");
+        cell.style.setProperty("border-" + side.toLowerCase() + "-style", "solid", "important");
+        cell.style.setProperty("border-" + side.toLowerCase() + "-color", "#050608", "important");
+      }
+      cell.style.setProperty("background-image", "none", "important");
     });
-    renderedTable.style.transform = "none";
+    // CSS zoom 대신 transform을 사용하고, 부모에는 축소된 실제 점유 크기만 지정합니다.
+    // offsetWidth/offsetHeight는 transform 전 크기이므로 배율 변경 때 누적 오차가 생기지 않습니다.
+    const baseWidth = renderedTable.offsetWidth || renderedTable.scrollWidth;
+    const baseHeight = renderedTable.offsetHeight || renderedTable.scrollHeight;
+    renderedTable.style.zoom = "1";
     renderedTable.style.transformOrigin = "top left";
-    renderedTable.style.zoom = String(scale);
-    // 축소된 getBoundingClientRect() 값을 부모의 CSS 크기로 되먹임하지 않습니다.
-    // 되먹임하면 다음 배율 변경 때 min-width:100%와 결합해 빈 여백이 누적됩니다.
-    tableStage.style.removeProperty("width");
-    tableStage.style.removeProperty("height");
+    renderedTable.style.transform = "scale(" + scale + ")";
+    tableStage.style.width = Math.max(1, Math.ceil(baseWidth * scale)) + "px";
+    tableStage.style.height = Math.max(1, Math.ceil(baseHeight * scale)) + "px";
     if (zoomLabel) zoomLabel.textContent = Math.round(viewScale * 100) + "%";
   }
   function fitTableToScreen() {
