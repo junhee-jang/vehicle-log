@@ -720,7 +720,7 @@
         const computed = window.getComputedStyle(cell);
         let cellHasThickSide = false;
         sides.forEach(([side, left, top, width, height, widthProp, styleProp]) => {
-          const sourceWidth = Number(cell.dataset["inspectionBaseBorder" + side]) || 0;
+          const sourceWidth = Number(cell.dataset["inspectionBaseBorder" + side + "Width"]) || 0;
           if (sourceWidth < 2 || computed[widthProp] === "0px" || computed[styleProp] === "none") return;
           cellHasThickSide = true;
           addLine(left, top, width, height);
