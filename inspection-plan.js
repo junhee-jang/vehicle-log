@@ -670,15 +670,13 @@
   }
   function drawHalfYearBorderOverlay() {
     if (!renderedTable) return;
-    // 반기 강조선은 각 셀 내부에만 그립니다. 축소율과 무관하게 화면에서 2.5px로 유지해
-    // 인접 셀로 굵은 가로선이 이어져 보이는 현상을 줄입니다.
+    // 작은 셀에서도 반기 테두리의 실제 표시 면적을 확보합니다.
+    // 셀 안쪽으로 추가 inset을 주면 35% 축소 시 테두리가 내용 영역을 잠식하므로 0으로 고정합니다.
     const scale = Math.min(1, Math.max(0.01, viewScale));
-    const screenLine = 2.5;
-    const cssWidth = screenLine / scale;
-    const cssInset = screenLine / scale;
+    const cssWidth = 2.5 / scale;
     renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
       cell.style.setProperty("--inspection-half-border-width", cssWidth + "px");
-      cell.style.setProperty("--inspection-half-border-inset", cssInset + "px");
+      cell.style.setProperty("--inspection-half-border-inset", "0px");
     });
     tableStage?.querySelector(".inspection-halfyear-screen-overlay")?.remove();
   }
@@ -903,7 +901,14 @@
     wrap.style.position="relative";
     // 배율은 applyTableScale()에서 한 번만 적용합니다. 이 단계는 숨겨 둔 채 준비합니다.
     wrap.append(heading,table,navigation);
-    const previousStage = tableStage;
+    // 연속 렌더링 중 숨김 상태로 남은 중간 시트는 정리하고,
+    // 실제 화면에 표시 중인 시트만 다음 시트의 이전 화면으로 연결합니다.
+    const visibleStage = [...sheetHost.querySelectorAll(".inspection-sheet-stage")]
+      .find(stage => stage.style.visibility !== "hidden") || null;
+    sheetHost.querySelectorAll(".inspection-sheet-stage").forEach(stage => {
+      if (stage !== visibleStage) stage.remove();
+    });
+    const previousStage = visibleStage;
     const nextStage=document.createElement("div");
     nextStage.className="inspection-sheet-stage";
     nextStage.style.visibility="hidden";
