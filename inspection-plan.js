@@ -676,14 +676,9 @@
       for (const side of ["Top","Right","Bottom","Left"]) {
         const key = "inspectionBaseBorder" + side + "Width";
         const baseWidth = Number(element.dataset[key]) || 0;
-        // 반기 셀은 배율과 무관하게 화면상 정수 4px를 확보합니다.
-        // 35%/36%에서 2.1px/2.16px처럼 소수 픽셀로 떨어져 선명도가 달라지는 현상을 피합니다.
-        const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
-        const screenWidth = isHalfYearCell
-          ? 4
-          : (baseWidth === 1
-            ? Math.max(baseWidth * scale, minimumThinScreenWidth)
-            : baseWidth * scale);
+        const screenWidth = baseWidth === 1
+          ? Math.max(baseWidth * scale, minimumThinScreenWidth)
+          : baseWidth * scale;
         const adjustedWidth = baseWidth > 0 ? screenWidth / scale : 0;
         element.style.setProperty("border-" + side.toLowerCase() + "-width",
           adjustedWidth + "px", "important");
@@ -691,6 +686,19 @@
     });
     // 표 전체를 transform으로 합성하지 않고 CSS zoom 레이아웃으로 축소합니다.
     // 축소된 최종 레이아웃에서 셀 테두리와 글자를 다시 배치합니다.
+    // 반기 셀의 네 방향 선은 셀 배경으로 직접 칠합니다.
+    // CSS zoom 적용 후에도 실제 화면에서 항상 약 4px가 되도록 논리 크기를 역산합니다.
+    const halfLineWidth = (4 / scale).toFixed(3) + "px";
+    renderedTable.querySelectorAll("td.inspection-halfyear-cell").forEach(cell => {
+      cell.style.setProperty("background-image",
+        "linear-gradient(#050608,#050608),linear-gradient(#050608,#050608),linear-gradient(#050608,#050608),linear-gradient(#050608,#050608)",
+        "important");
+      cell.style.setProperty("background-size",
+        "100% " + halfLineWidth + ",100% " + halfLineWidth + "," + halfLineWidth + " 100%," + halfLineWidth + " 100%",
+        "important");
+      cell.style.setProperty("background-position", "top left,bottom left,top left,top right", "important");
+      cell.style.setProperty("background-repeat", "no-repeat", "important");
+    });
     renderedTable.style.transform = "none";
     renderedTable.style.transformOrigin = "top left";
     renderedTable.style.zoom = String(scale);
@@ -854,13 +862,13 @@
           applyCellBorders(td,row.getCell(col));
         }
         if (kind === "half") {
-          // 반기 표시는 셀 자체의 실제 collapsed-table border로 렌더링합니다.
-          // 6px는 CSS zoom 35%에서도 약 2.1px로 남아 일반 격자선과 구분됩니다.
+          // 반기 표시는 collapsed border 계산과 분리해 셀 내부 배경선으로 그립니다.
+          // 배율별 실제 표시 두께는 applyTableScale()에서 4px로 맞춥니다.
           for (const side of ["Top","Right","Bottom","Left"]) {
-            td.dataset["inspectionBaseBorder" + side + "Width"] = "6";
+            td.dataset["inspectionBaseBorder" + side + "Width"] = "1";
+            td.style.setProperty("border-" + side.toLowerCase() + "-style", "solid", "important");
+            td.style.setProperty("border-" + side.toLowerCase() + "-color", "#59616b", "important");
           }
-          td.style.setProperty("border-style", "double", "important");
-          td.style.setProperty("border-color", "#050608", "important");
         }
         if(offDays.has(day))td.classList.add('inspection-offday-shade');
         if(value){
