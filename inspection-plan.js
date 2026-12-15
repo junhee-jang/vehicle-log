@@ -1266,7 +1266,18 @@
     };
 
     const branchData = branches.map(sheet => ({sheet, ...analyzeSheet(sheet)}));
+    // 일부 지사 원본에서 오른쪽 끝선이 통째로 누락된 경우에도
+    // 다른 지사에 남아 있는 정상 외곽선 굵기를 공통 기준으로 복원합니다.
+    const sharedOuterRightWidths = branchData.flatMap(data => {
+      const lastCol = data.dateCols[data.dateCols.length - 1]?.col;
+      return data.rows.filter(item => item.col === lastCol)
+        .map(item => item.widths.right).filter(width => width > 0);
+    });
+    const sharedOuterRightWidth = sharedOuterRightWidths.length
+      ? modeWidth(sharedOuterRightWidths) : 2;
+    branchData.forEach(data => { data.outerRightWidth = sharedOuterRightWidth; });
     const allData = allSheet ? analyzeSheet(allSheet) : null;
+    if (allData) allData.outerRightWidth = sharedOuterRightWidth;
     const allRowsByKey = new Map();
     if (allData) {
       allData.rows.forEach(item => {
