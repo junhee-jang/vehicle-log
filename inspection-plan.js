@@ -1547,13 +1547,12 @@
         setOuterSide(bottomRow.getCell(col), "bottom", sharedOuterBottomWidth);
       }
     });
-    // 반기가 아닌 시트의 일반 행에서 마지막 날짜 칸에만 남은 고립된 하단 굵은선을
-    // 최종 외곽선 복원 뒤에도 제거합니다. 실제 마지막 행의 표 외곽선은 보존합니다.
+    // 지사 전체의 반기 판정과 별개로, 각 일반 행의 마지막 날짜 칸에만 남은
+    // 고립된 하단 굵은선은 제거합니다. 행 전체 구분선과 실제 반기 네모는 보존합니다.
     const branchDataBySheet = new Map(branchData.map(data => [data.sheet, data]));
     renderedPerimeters.forEach(({sheet, dateCols, lastRow}) => {
       const branch = branchDataBySheet.get(sheet);
-      const decision = results.find(result => result.sheet === sheet);
-      if (!branch || decision?.branchIsHalfYear || dateCols.length < 2) return;
+      if (!branch || dateCols.length < 2) return;
       const lastDateCol = dateCols[dateCols.length - 1].col;
       const previousDateCols = dateCols.slice(0, -1).map(item => item.col);
       const officeCol = sheet.name === "전체" ? 3 : 2;
@@ -1567,6 +1566,9 @@
         const hasOtherThickBottom = previousDateCols.some(col =>
           borderWidthPx(sheet.getRow(row).getCell(col).border?.bottom) > branch.horizontalBase);
         if (hasOtherThickBottom) continue;
+        const rowSeparator = branch.separatorEdges.get(row)?.bottom;
+        const isAcceptedHalfYearCell = halfYearKeys.has(sheet.name + "|" + row + "|" + lastDateCol);
+        if (rowSeparator || isAcceptedHalfYearCell) continue;
         const border = {...(lastCell.border || {})};
         border.bottom = {...(border.bottom || {}), style:"thin"};
         lastCell.border = border;
