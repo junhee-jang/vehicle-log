@@ -1031,7 +1031,7 @@
     const sideNames = ["top", "right", "bottom", "left"];
     const findings = [];
     const equipmentGroups = new Map();
-    const equipmentTypeGroups = new Map();
+    const structuralGroups = new Map();
     const dateGroups = new Map();
     wb.worksheets.forEach(sheet => {
       const isAll = sheet.name === "전체";
@@ -1043,33 +1043,73 @@
         const day = Number(cellText(header.getCell(col)));
         if (Number.isInteger(day) && day >= 1 && day <= 31) dayColumns.set(day, col);
       }
+      const merges = (sheet.model.merges || []).map(ref => {
+        const match = ref.match(/([A-Z]+)(\\d+):([A-Z]+)(\\d+)/);
+        return match ? {
+          startRow:Number(match[2]), endRow:Number(match[4]),
+          startCol:lettersToNumber(match[1]), endCol:lettersToNumber(match[3])
+        } : null;
+      }).filter(Boolean);
+      const records = [];
       for (let rowNumber = 6; rowNumber <= sheet.rowCount; rowNumber++) {
         const row = sheet.getRow(rowNumber);
         const office = cellText(row.getCell(officeCol)).trim();
         const equipment = cellText(row.getCell(equipmentCol)).trim();
         if (!office || !equipment) continue;
-        const key = office + "\\u001f" + equipment;
         const labelCell = row.getCell(equipmentCol);
-        const labelWidths = Object.fromEntries(sideNames.map(side =>
+        const widths = Object.fromEntries(sideNames.map(side =>
           [side, borderWidthPx(labelCell.border?.[side])]));
+        const merged = merges.some(m => rowNumber >= m.startRow && rowNumber <= m.endRow &&
+          equipmentCol >= m.startCol && equipmentCol <= m.endCol);
+        records.push({
+          sheet:sheet.name, office, equipment, row:rowNumber,
+          address:labelCell.address, widths, merged,
+          value:cellText(labelCell)
+        });
+        const key = office + "\\u001f" + equipment;
         if (!equipmentGroups.has(key)) equipmentGroups.set(key, []);
-        equipmentGroups.get(key).push({ sheet: sheet.name, office, equipment, address: labelCell.address, widths: labelWidths });
-        if (!equipmentTypeGroups.has(equipment)) equipmentTypeGroups.set(equipment, []);
-        equipmentTypeGroups.get(equipment).push({ sheet: sheet.name, office, equipment, address: labelCell.address, widths: labelWidths });
+        equipmentGroups.get(key).push(records[records.length - 1]);
         for (const [day, col] of dayColumns) {
           const dateCell = row.getCell(col);
           const dateKey = key + "\\u001f" + day;
           if (!dateGroups.has(dateKey)) dateGroups.set(dateKey, []);
           dateGroups.get(dateKey).push({
-            sheet: sheet.name, address: dateCell.address, day,
-            value: cellText(dateCell),
-            widths: Object.fromEntries(sideNames.map(side =>
+            sheet:sheet.name, address:dateCell.address, day,
+            value:cellText(dateCell),
+            widths:Object.fromEntries(sideNames.map(side =>
               [side, borderWidthPx(dateCell.border?.[side])]))
           });
         }
       }
+      // 각 영업소·설비의 연속된 행을 하나의 설비 구간으로 묶고,
+      // 구간의 첫/중간/마지막 행 및 병합 여부가 같은 셀끼리만 비교합니다.
+      const runs = [];
+      for (const record of records) {
+        const previous = runs[runs.length - 1];
+        if (previous && previous.office === record.office &&
+            previous.equipment === record.equipment &&
+            previous.endRow + 1 === record.row) {
+          previous.entries.push(record);
+          previous.endRow = record.row;
+        } else {
+          runs.push({
+            office:record.office, equipment:record.equipment,
+            startRow:record.row, endRow:record.row, entries:[record]
+          });
+        }
+      }
+      for (const run of runs) {
+        run.entries.forEach((entry, index) => {
+          const count = run.entries.length;
+          const position = count === 1 ? "단일행" :
+            index === 0 ? "첫행" : index === count - 1 ? "마지막행" : "중간행";
+          const key = [entry.equipment, position, entry.merged ? "병합" : "일반"].join("\\u001f");
+          if (!structuralGroups.has(key)) structuralGroups.set(key, []);
+          structuralGroups.get(key).push({...entry, position, runLength:count});
+        });
+      }
     });
-    const compareGroups = (groups, category) => {
+    const compareGroups = (groups, category, itemBuilder) => {
       for (const [key, entries] of groups) {
         if (entries.length < 2) continue;
         for (const side of sideNames) {
@@ -1078,43 +1118,23 @@
           const parts = key.split("\\u001f");
           findings.push({
             category,
-            item: category === "날짜 칸"
-              ? parts[0] + " / " + parts[1] + " / " + parts[2] + "일"
-              : parts[0] + " / " + parts[1],
+            item:itemBuilder(parts, entries),
             side,
-            observations: entries.map(entry => ({
-              sheet: entry.sheet, cell: entry.address, width: entry.widths[side],
-              value: entry.value || ""
+            observations:entries.map(entry => ({
+              sheet:entry.sheet, cell:entry.address, width:entry.widths[side],
+              value:entry.value || "",
+              position:entry.position || "",
+              merged:!!entry.merged
             }))
           });
         }
       }
     };
-    compareGroups(equipmentGroups, "설비명 셀");
-    compareGroups(dateGroups, "날짜 칸");
-    // 같은 설비 유형이 여러 영업소·시트에서 반복되는 구조를 추가로 비교합니다.
-    // 다수 패턴과 다른 셀을 후보로만 표시하며, 원본 테두리는 자동 변경하지 않습니다.
-    for (const [equipment, entries] of equipmentTypeGroups) {
-      if (entries.length < 3) continue;
-      for (const side of sideNames) {
-        const counts = new Map();
-        entries.forEach(entry => counts.set(entry.widths[side], (counts.get(entry.widths[side]) || 0) + 1));
-        if (counts.size < 2) continue;
-        const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-        const [commonWidth, commonCount] = ranked[0];
-        const outliers = entries.filter(entry => entry.widths[side] !== commonWidth);
-        if (!outliers.length || commonCount < 2) continue;
-        findings.push({
-          category: "설비 유형 공통패턴",
-          item: equipment + " · 공통 " + commonWidth + "단계 (" + commonCount + "/" + entries.length + ")",
-          side,
-          observations: entries.map(entry => ({
-            sheet: entry.sheet, cell: entry.address, width: entry.widths[side],
-            value: entry.office + " / " + entry.equipment
-          }))
-        });
-      }
-    }
+    compareGroups(equipmentGroups, "설비명 셀", parts => parts[0] + " / " + parts[1]);
+    compareGroups(dateGroups, "날짜 칸", parts => parts[0] + " / " + parts[1] + " / " + parts[2] + "일");
+    compareGroups(structuralGroups, "구조 일치 비교", (parts, entries) =>
+      parts[0] + " · " + parts[1] + " · " + parts[2] + " · " +
+      entries.length + "개 셀");
     return findings;
   }
   function showWorkbook(wb, name) {
@@ -1125,9 +1145,9 @@
     const diagnosisSummary = diagnosisPanel.querySelector(".inspection-border-diagnosis-summary");
     const diagnosisList = diagnosisPanel.querySelector(".inspection-border-diagnosis-list");
     const dateFindings = borderFindings.filter(item => item.category === "날짜 칸").length;
-    const typeFindings = borderFindings.filter(item => item.category === "설비 유형 공통패턴").length;
-    const labelFindings = borderFindings.length - dateFindings - typeFindings;
-    diagnosisSummary.textContent = "동일 영업소 설비명 " + labelFindings + "건 · 설비 유형 공통패턴 " + typeFindings + "건 · 날짜 칸 " + dateFindings + "건. 공통패턴은 여러 영업소·시트의 다수값과 다른 셀을 후보로만 표시하며 원본은 자동 수정하지 않습니다.";
+    const structuralFindings = borderFindings.filter(item => item.category === "구조 일치 비교").length;
+    const labelFindings = borderFindings.length - dateFindings - structuralFindings;
+    diagnosisSummary.textContent = "동일 영업소 설비명 " + labelFindings + "건 · 구조 일치 비교 " + structuralFindings + "건 · 날짜 칸 " + dateFindings + "건. 설비 구간의 첫행/중간행/마지막행과 병합 여부가 같은 셀끼리 비교하며 원본은 자동 수정하지 않습니다.";
     diagnosisList.replaceChildren();
     if (!borderFindings.length) {
       const empty = document.createElement("div");
@@ -1169,7 +1189,7 @@
     if(nextSheetButton) nextSheetButton.onclick=()=>{const names=sheetNames(),index=names.indexOf(selectedSheet);if(index>=0&&index<names.length-1)renderSheet(names[index+1]);};
     if(lastSheetButton) lastSheetButton.onclick=()=>renderSheet(sheetNames()[sheetNames().length-1]);
     if(selectedSheet) renderSheet(selectedSheet);
-    setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개 · 설비 유형/날짜 테두리 비교 후보 " + borderFindings.length + "건 (원본 유지)");
+    setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개 · 구조 일치/날짜 테두리 비교 후보 " + borderFindings.length + "건 (원본 유지)");
   }
   monthInput.addEventListener("change",()=>loadSavedMonth(monthInput.value));
   historyButton.addEventListener("click",()=>{
