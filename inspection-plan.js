@@ -1227,20 +1227,42 @@
       const horizontalBase = modeWidth(horizontal), verticalBase = modeWidth(vertical);
       const rowEdges = new Map();
       rows.forEach(item => {
-        if (!rowEdges.has(item.row)) rowEdges.set(item.row, {top: [], bottom: []});
+        if (!rowEdges.has(item.row)) rowEdges.set(item.row, {top: [], bottom: [], labelTop: [], labelBottom: []});
         rowEdges.get(item.row).top.push(item.widths.top);
         rowEdges.get(item.row).bottom.push(item.widths.bottom);
       });
+      // 날짜 칸뿐 아니라 지사·영업소·설비 이름 칸의 가로 테두리도
+      // 함께 살펴 구분선이 날짜 영역 일부에서 빠져도 행 구분을 유지합니다.
+      for (let row = 6; row <= sheet.rowCount; row++) {
+        const office = label(sheet, row, officeCol);
+        const equipment = label(sheet, row, equipmentCol);
+        if (!office || !equipment) continue;
+        if (/이동식축중기|이동식 축중기|기술직무교육|기술 직무 교육/.test(office + " " + equipment)) continue;
+        const edges = rowEdges.get(row);
+        if (!edges) continue;
+        for (let col = 1; col <= equipmentCol; col++) {
+          const border = sheet.getRow(row).getCell(col).border || {};
+          edges.labelTop.push(borderWidthPx(border.top));
+          edges.labelBottom.push(borderWidthPx(border.bottom));
+        }
+      }
       const separatorEdges = new Map();
       const edgeThreshold = Math.max(2, Math.ceil(dateCols.length * 0.6));
       rowEdges.forEach((edges, row) => {
         const keep = {};
         ["top", "bottom"].forEach(side => {
-          keep[side] = edges[side].filter(width => width > horizontalBase).length >= edgeThreshold;
+          const dateEvidence = edges[side].filter(width => width > horizontalBase).length >= edgeThreshold;
+          const labelEvidence = edges[side === "top" ? "labelTop" : "labelBottom"]
+            .some(width => width > horizontalBase);
+          keep[side] = dateEvidence || labelEvidence;
         });
         separatorEdges.set(row, keep);
       });
-      return {rows, horizontalBase, verticalBase, dateCols, separatorEdges};
+      const lastDateCol = dateCols[dateCols.length - 1]?.col;
+      const outerRightWidth = lastDateCol
+        ? modeWidth(rows.filter(item => item.col === lastDateCol).map(item => item.widths.right)) || verticalBase
+        : verticalBase;
+      return {rows, horizontalBase, verticalBase, dateCols, separatorEdges, outerRightWidth};
     };
 
     const branchData = branches.map(sheet => ({sheet, ...analyzeSheet(sheet)}));
@@ -1255,7 +1277,7 @@
     }
 
     branchData.forEach(data => {
-      const {sheet, rows, horizontalBase, verticalBase, separatorEdges, dateCols} = data;
+      const {sheet, rows, horizontalBase, verticalBase, separatorEdges, dateCols, outerRightWidth} = data;
       const equipmentGroups = new Map();
       rows.forEach(item => {
         if (!item.hasSchedule) return;
@@ -1298,12 +1320,15 @@
           // 날짜 영역의 좌우 외곽선만 남기고 내부 세로 굵은 선은 기본 격자로 되돌립니다.
           if (item.col !== firstDateCol) next.left = {...(next.left || {}), style: "thin"};
           if (item.col !== lastDateCol) next.right = {...(next.right || {}), style: "thin"};
+          else next.right = {...(next.right || {}), style: widthStyle(outerRightWidth)};
         } else {
           [["top", horizontalBase], ["bottom", horizontalBase],
            ["left", verticalBase], ["right", verticalBase]].forEach(([side, width]) => {
             if ((side === "top" || side === "bottom") && keep[side]) return;
             next[side] = {...(next[side] || {}), style: widthStyle(width)};
           });
+          // 반기 지사도 날짜 표의 맨 오른쪽 외곽선은 행마다 같은 굵기로 복원합니다.
+          if (item.col === lastDateCol) next.right = {...(next.right || {}), style: widthStyle(outerRightWidth)};
         }
         if (["top", "bottom", "left", "right"].some(side =>
           borderWidthPx(item.cell.border?.[side]) !== borderWidthPx(next[side]))) softenedCells++;
@@ -1329,6 +1354,7 @@
     if (allData) {
       const firstDateCol = allData.dateCols[0]?.col;
       const lastDateCol = allData.dateCols[allData.dateCols.length - 1]?.col;
+      const outerRightWidth = allData.outerRightWidth || allData.verticalBase;
       allData.rows.forEach(item => {
         const next = {...(item.cell.border || {})};
         const keep = allData.separatorEdges.get(item.row) || {};
@@ -1337,7 +1363,10 @@
           if ((side === "top" || side === "bottom") && keep[side]) return;
           // 전체 시트에서도 날짜 영역의 좌우 바깥 테두리는 원본 굵기를 보존합니다.
           if (side === "left" && item.col === firstDateCol) return;
-          if (side === "right" && item.col === lastDateCol) return;
+          if (side === "right" && item.col === lastDateCol) {
+            next.right = {...(next.right || {}), style: widthStyle(outerRightWidth)};
+            return;
+          }
           next[side] = {...(next[side] || {}), style: widthStyle(width)};
         });
         item.cell.border = next;
