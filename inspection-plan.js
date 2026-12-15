@@ -1046,55 +1046,72 @@
       ranges.find(range => row >= range.startRow && row <= range.endRow &&
         col >= range.startCol && col <= range.endCol) ||
       {startRow:row, endRow:row, startCol:col, endCol:col};
-    const rowPosition = (row, range) => {
-      const span = range.endRow - range.startRow + 1;
+    const rangeRows = range => range.endRow - range.startRow + 1;
+    const rowPosition = (row, equipmentRange, officeRange) => {
+      const range = rangeRows(equipmentRange) > 1 ? equipmentRange : officeRange;
+      const span = rangeRows(range);
       if (span <= 1) return "단일행";
       return "제" + (row - range.startRow + 1) + "행/" + span + "행";
     };
-    const blockPosition = (range, officeRange) => {
-      const span = range.endRow - range.startRow + 1;
-      if (range.startRow === officeRange.startRow && range.endRow === officeRange.endRow) return "전체구간";
-      if (span <= 1 && officeRange.endRow - officeRange.startRow + 1 <= 1) return "단일행";
-      if (range.startRow === officeRange.startRow) return "첫행";
-      if (range.endRow === officeRange.endRow) return "마지막행";
+    const blockPosition = (equipmentRange, officeRange) => {
+      const officeSpan = rangeRows(officeRange);
+      const equipmentSpan = rangeRows(equipmentRange);
+      if (officeSpan <= 1) return "단일행";
+      if (equipmentSpan === officeSpan &&
+          equipmentRange.startRow === officeRange.startRow &&
+          equipmentRange.endRow === officeRange.endRow) return "영업소전체";
+      if (equipmentRange.startRow === officeRange.startRow) return "첫행";
+      if (equipmentRange.endRow === officeRange.endRow) return "마지막행";
       return "중간행";
+    };
+    const findDateHeader = sheet => {
+      let best = {row:5, count:0, columns:new Map()};
+      // 상단 제목/설명 영역 안에서 실제 1~31 날짜가 가장 많이 놓인 행을 찾습니다.
+      for (let rowNumber = 1; rowNumber <= Math.min(12, sheet.rowCount); rowNumber++) {
+        const columns = new Map();
+        for (let col = 1; col <= sheet.columnCount; col++) {
+          const raw = cellText(sheet.getRow(rowNumber).getCell(col)).trim();
+          if (!/^\d{1,2}$/.test(raw)) continue;
+          const day = Number(raw);
+          if (day >= 1 && day <= 31 && !columns.has(day)) columns.set(day, col);
+        }
+        if (columns.size > best.count) best = {row:rowNumber, count:columns.size, columns};
+      }
+      // 실제 달력 머리글은 최소 10개 날짜가 있어야 인정하고, 없으면 화면 렌더링과 동일하게 5행을 씁니다.
+      return best.count >= 10 ? best : {
+        row:5,
+        count:0,
+        columns:new Map()
+      };
     };
 
     wb.worksheets.forEach(sheet => {
       const isAll = sheet.name === "전체";
       const officeCol = isAll ? 3 : 2;
       const equipmentCol = isAll ? 4 : 3;
-      const header = sheet.getRow(5);
-      const dayColumns = new Map();
-      for (let col = 1; col <= sheet.columnCount; col++) {
-        const day = Number(cellText(header.getCell(col)));
-        if (Number.isInteger(day) && day >= 1 && day <= 31) dayColumns.set(day, col);
-      }
-      // ExcelJS 병합 주소를 실제 행/열 범위로 변환합니다.
+      const dateHeader = findDateHeader(sheet);
+      const dayColumns = dateHeader.columns;
       const merges = (sheet.model.merges || []).map(parseRange).filter(Boolean);
       const seenLabelCells = new Set();
 
       for (let rowNumber = 6; rowNumber <= sheet.rowCount; rowNumber++) {
         const row = sheet.getRow(rowNumber);
-        const officeCell = row.getCell(officeCol);
-        const equipmentRawCell = row.getCell(equipmentCol);
         const masterCell = cell => cell && cell.isMerged && cell.master ? cell.master : cell;
-        const office = cellText(masterCell(officeCell)).trim();
-        const equipmentCell = masterCell(equipmentRawCell);
+        const office = cellText(masterCell(row.getCell(officeCol))).trim();
+        const equipmentCell = masterCell(row.getCell(equipmentCol));
         const equipment = cellText(equipmentCell).trim();
         if (!office || !equipment) continue;
 
         const officeRange = getRange(merges, rowNumber, officeCol);
         const equipmentRange = getRange(merges, rowNumber, equipmentCol);
-        const position = rowPosition(rowNumber, equipmentRange);
+        const position = rowPosition(rowNumber, equipmentRange, officeRange);
         const shape = [
-          equipmentRange.endRow - equipmentRange.startRow + 1,
+          rangeRows(equipmentRange),
           equipmentRange.endCol - equipmentRange.startCol + 1
         ].join("x");
         const widths = cell => Object.fromEntries(sideNames.map(side =>
           [side, borderWidthPx(cell?.border?.[side])]));
 
-        // 설비명 병합 셀은 한 번만 집계하되, 날짜 칸은 병합된 설비의 모든 행을 조사합니다.
         if (!seenLabelCells.has(equipmentCell.address)) {
           seenLabelCells.add(equipmentCell.address);
           const labelWidths = widths(equipmentCell);
@@ -1103,22 +1120,19 @@
           const record = {
             sheet:sheet.name, office, equipment, row:equipmentRange.startRow,
             address:equipmentCell.address, widths:labelWidths, merged,
-            position:block, spanRows:equipmentRange.endRow-equipmentRange.startRow+1,
+            position:block, spanRows:rangeRows(equipmentRange),
             spanCols:equipmentRange.endCol-equipmentRange.startCol+1,
             value:cellText(equipmentCell)
           };
           const key = office + delimiter + equipment;
           if (!equipmentGroups.has(key)) equipmentGroups.set(key, []);
           equipmentGroups.get(key).push(record);
-
-          const structuralKey = [
-            office, equipment, block, shape
-          ].join(delimiter);
+          const structuralKey = [office, equipment, block, shape].join(delimiter);
           if (!structuralGroups.has(structuralKey)) structuralGroups.set(structuralKey, []);
           structuralGroups.get(structuralKey).push(record);
         }
 
-        // 각 물리 행의 날짜 셀을 수집해 첫/중간/마지막 행끼리만 비교합니다.
+        // 설비명이 세로 병합되어 있어도 각 물리 행의 날짜 칸을 개별 수집합니다.
         for (const [day, col] of dayColumns) {
           const dateCell = row.getCell(col);
           const dateKey = [office, equipment, position, day].join(delimiter);
