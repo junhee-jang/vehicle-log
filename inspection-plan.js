@@ -758,7 +758,7 @@
           width: rect.width + "px",
           height: rect.height + "px",
           boxSizing: "border-box",
-          border: "2px solid #050608",
+          border: "1px solid #050608",
           pointerEvents: "none"
         });
         borderOverlay.appendChild(frame);
@@ -776,7 +776,7 @@
           width: rect.width + "px",
           height: rect.height + "px",
           boxSizing: "border-box",
-          border: "2px solid #050608",
+          border: "1px solid #050608",
           pointerEvents: "none"
         });
         borderOverlay.appendChild(frame);
@@ -1260,8 +1260,10 @@
       rows.forEach(item => {
         if (!item.hasSchedule) return;
         const w = item.widths;
-        const keep = separatorEdges.get(item.row) || {};
-        const hasCompleteSquare = !keep.top && !keep.bottom &&
+        // 행 전체가 구분선으로 분류되더라도, 해당 일정 칸 자체에 네 방향의
+        // 독립된 굵은 테두리가 있으면 반기 후보에서 제외하지 않습니다.
+        // ㄷ자처럼 한 면이라도 빠진 잘못된 테두리는 후보가 될 수 없습니다.
+        const hasCompleteSquare =
           w.top > horizontalBase && w.bottom > horizontalBase &&
           w.left > verticalBase && w.right > verticalBase;
         if (!hasCompleteSquare) return;
@@ -1325,12 +1327,17 @@
     });
 
     if (allData) {
+      const firstDateCol = allData.dateCols[0]?.col;
+      const lastDateCol = allData.dateCols[allData.dateCols.length - 1]?.col;
       allData.rows.forEach(item => {
         const next = {...(item.cell.border || {})};
         const keep = allData.separatorEdges.get(item.row) || {};
         [["top", allData.horizontalBase], ["bottom", allData.horizontalBase],
          ["left", allData.verticalBase], ["right", allData.verticalBase]].forEach(([side, width]) => {
           if ((side === "top" || side === "bottom") && keep[side]) return;
+          // 전체 시트에서도 날짜 영역의 좌우 바깥 테두리는 원본 굵기를 보존합니다.
+          if (side === "left" && item.col === firstDateCol) return;
+          if (side === "right" && item.col === lastDateCol) return;
           next[side] = {...(next[side] || {}), style: widthStyle(width)};
         });
         item.cell.border = next;
