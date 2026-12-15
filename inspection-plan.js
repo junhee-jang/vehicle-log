@@ -1547,31 +1547,33 @@
         setOuterSide(bottomRow.getCell(col), "bottom", sharedOuterBottomWidth);
       }
     });
-    // 지사 전체의 반기 판정과 별개로, 각 일반 행의 마지막 날짜 칸에만 남은
-    // 고립된 하단 굵은선은 제거합니다. 행 전체 구분선과 실제 반기 네모는 보존합니다.
+    // 월말 날짜 열은 위·아래 인접 셀의 테두리도 같은 화면 경계에 그려집니다.
+    // 따라서 31일 아래선이 남는 경우를 막기 위해 마지막 날짜 칸의 top/bottom을
+    // 각각 독립 판정하고, 구조 구분선 또는 실제 반기 네모가 아닌 면은 얇은 격자로 통일합니다.
+    // 이 정리는 지사 반기 판정과 무관하며 마지막 표시 행의 바깥 아래선은 건드리지 않습니다.
     const branchDataBySheet = new Map(branchData.map(data => [data.sheet, data]));
     renderedPerimeters.forEach(({sheet, dateCols, lastRow}) => {
       const branch = branchDataBySheet.get(sheet);
       if (!branch || dateCols.length < 2) return;
       const lastDateCol = dateCols[dateCols.length - 1].col;
-      const previousDateCols = dateCols.slice(0, -1).map(item => item.col);
       const officeCol = sheet.name === "전체" ? 3 : 2;
       const equipmentCol = sheet.name === "전체" ? 4 : 3;
-      for (let row = 6; row < lastRow; row++) {
+      for (let row = 6; row <= lastRow; row++) {
         const office = label(sheet, row, officeCol);
         const equipment = label(sheet, row, equipmentCol);
         if (!office || !equipment) continue;
-        const lastCell = sheet.getRow(row).getCell(lastDateCol);
-        if (borderWidthPx(lastCell.border?.bottom) <= branch.horizontalBase) continue;
-        const hasOtherThickBottom = previousDateCols.some(col =>
-          borderWidthPx(sheet.getRow(row).getCell(col).border?.bottom) > branch.horizontalBase);
-        if (hasOtherThickBottom) continue;
-        const rowSeparator = branch.separatorEdges.get(row)?.bottom;
-        const isAcceptedHalfYearCell = halfYearKeys.has(sheet.name + "|" + row + "|" + lastDateCol);
-        if (rowSeparator || isAcceptedHalfYearCell) continue;
-        const border = {...(lastCell.border || {})};
-        border.bottom = {...(border.bottom || {}), style:"thin"};
-        lastCell.border = border;
+        const cell = sheet.getRow(row).getCell(lastDateCol);
+        const acceptedHalfYear = halfYearKeys.has(sheet.name + "|" + row + "|" + lastDateCol);
+        const border = {...(cell.border || {})};
+        let changed = false;
+        ["top", "bottom"].forEach(side => {
+          if (side === "bottom" && row === lastRow) return;
+          if (branch.separatorEdges.get(row)?.[side] || acceptedHalfYear) return;
+          if (borderWidthPx(border[side]) <= 1) return;
+          border[side] = {...(border[side] || {}), style:"thin"};
+          changed = true;
+        });
+        if (changed) cell.border = border;
       }
     });
     window.inspectionPlanHalfYearCellKeys = halfYearKeys;
