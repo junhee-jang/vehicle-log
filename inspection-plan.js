@@ -705,20 +705,6 @@
     const squareSample = squareMarks[0] ? "U+" + squareMarks[0].codePointAt(0).toString(16).toUpperCase().padStart(4,"0") : "-";
     const halfYearCells = [...renderedTable.querySelectorAll("td.inspection-halfyear-cell")];
     const lowZoom = viewScale < 0.6;
-    // 반기 네모 아래변은 현재 셀의 bottom과 다음 행의 top 중 더 굵은 쪽을 사용합니다.
-    // 지사 구분선이 반기 셀 경계와 겹칠 때 1px 프레임이 굵은 선을 덮지 않게 합니다.
-    const halfYearBottomWidth = cell => {
-      const row = Number(cell.dataset.sourceRow);
-      const col = Number(cell.dataset.sourceCol);
-      const nextRowCell = renderedTable.querySelector(
-        'td[data-source-row="' + (row + 1) + '"][data-source-col="' + col + '"]'
-      );
-      return Math.max(
-        1,
-        Number(cell.dataset.inspectionBaseBorderBottomWidth) || 0,
-        Number(nextRowCell?.dataset.inspectionBaseBorderTopWidth) || 0
-      );
-    };
     let drawn = 0;
     let thickLines = 0;
     if (lowZoom) {
@@ -789,7 +775,7 @@
           height: rect.height + "px",
           boxSizing: "border-box",
           borderTop: "1px solid #050608",
-          borderBottom: halfYearBottomWidth(cell) + "px solid #050608",
+          borderBottom: "1px solid #050608",
           borderLeft: "1px solid #050608",
           borderRight: isLastDateColumn ? "0" : "1px solid #050608",
           pointerEvents: "none"
@@ -812,7 +798,7 @@
           height: rect.height + "px",
           boxSizing: "border-box",
           borderTop: "1px solid #050608",
-          borderBottom: halfYearBottomWidth(cell) + "px solid #050608",
+          borderBottom: "1px solid #050608",
           borderLeft: "1px solid #050608",
           borderRight: isLastDateColumn ? "0" : "1px solid #050608",
           pointerEvents: "none"
@@ -821,6 +807,56 @@
         drawn++;
       });
     }
+    // 지사 구분선은 기존 굵기 패턴으로 판별한 뒤 날짜 영역 마지막 칸까지 한 줄로 연결합니다.
+    // 반기 네모 프레임보다 나중에 그려 겹치는 경계도 이중선 없이 한 줄로 표시합니다.
+    const separatorRows = new Map();
+    const sourceRows = [...new Set(allDateCells.map(cell => Number(cell.dataset.sourceRow)).filter(Number.isFinite))];
+    sourceRows.forEach(sourceRow => {
+      const dateCells = allDateCells.filter(cell => Number(cell.dataset.sourceRow) === sourceRow);
+      if (!dateCells.length) return;
+      const threshold = Math.max(2, Math.ceil(dateCells.length * 0.6));
+      const rowCells = [...renderedTable.querySelectorAll('td[data-source-row="' + sourceRow + '"]')];
+      ["Top", "Bottom"].forEach(side => {
+        const dateWidths = dateCells.map(cell => Number(cell.dataset["inspectionBaseBorder" + side + "Width"]) || 0);
+        const labelWidths = rowCells
+          .filter(cell => !cell.dataset.day)
+          .map(cell => Number(cell.dataset["inspectionBaseBorder" + side + "Width"]) || 0)
+          .filter(width => width > 1);
+        const repeatedDateEdge = dateWidths.filter(width => width > 1).length >= threshold;
+        const repeatedLabelEdge = labelWidths.length >= 2;
+        if (!repeatedDateEdge && !repeatedLabelEdge) return;
+        const width = Math.max(2, ...dateWidths.filter(value => value > 1), ...labelWidths);
+        const rects = dateCells.map(cell => cell.getBoundingClientRect());
+        const y = side === "Top"
+          ? Math.min(...rects.map(rect => rect.top))
+          : Math.max(...rects.map(rect => rect.bottom));
+        const left = Math.min(...rects.map(rect => rect.left));
+        const right = Math.max(...rects.map(rect => rect.right));
+        const key = Math.round(y * 2) / 2;
+        const previous = separatorRows.get(key);
+        separatorRows.set(key, {
+          left: Math.min(previous?.left ?? left, left),
+          right: Math.max(previous?.right ?? right, right),
+          width: Math.max(previous?.width ?? 0, width)
+        });
+      });
+    });
+    separatorRows.forEach((lineData, y) => {
+      const line = document.createElement("span");
+      const thickness = Math.max(1, lineData.width * viewScale);
+      Object.assign(line.style, {
+        position: "absolute",
+        left: (lineData.left - stageRect.left) + "px",
+        top: (y - stageRect.top - thickness / 2) + "px",
+        width: (lineData.right - lineData.left) + "px",
+        height: thickness + "px",
+        background: "#050608",
+        pointerEvents: "none"
+      });
+      borderOverlay.appendChild(line);
+      drawn++;
+      thickLines++;
+    });
     // 반기 네모 프레임과 표 외곽선은 서로 다른 레이어로 그립니다.
     // 모서리 셀이 반기 셀이더라도 마지막 열의 오른쪽 선과 마지막 행의 아래쪽 선이
     // 반기 프레임에 가려지거나 셀 테두리 정규화에 영향을 받지 않도록 표 둘레에 직접 표시합니다.
