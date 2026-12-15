@@ -1137,8 +1137,54 @@
       entries.length + "개 셀");
     return findings;
   }
+  function normalizeBranchHalfYearBorders(wb) {
+    const results = [];
+    wb.worksheets.forEach(sheet => {
+      // 전체 시트는 지사별 집계가 섞여 있으므로, 각 지사 전용 시트에서 독립 판정합니다.
+      if (sheet.name === "전체") return;
+      const header = sheet.getRow(5);
+      const dateColumns = [];
+      for (let col = 1; col <= sheet.columnCount; col++) {
+        const day = Number(cellText(header.getCell(col)));
+        if (Number.isInteger(day) && day >= 1 && day <= 31) dateColumns.push(col);
+      }
+      if (!dateColumns.length) return;
+      const candidates = [];
+      for (let rowNumber = 6; rowNumber <= sheet.rowCount; rowNumber++) {
+        for (const col of dateColumns) {
+          const cell = sheet.getRow(rowNumber).getCell(col);
+          const border = cell.border || {};
+          const thickSides = ["top", "right", "bottom", "left"].filter(side =>
+            borderWidthPx(border[side]) >= 2
+          );
+          if (thickSides.length) candidates.push({cell, thickSides});
+        }
+      }
+      const keepHalfYear = candidates.length >= 3;
+      if (!keepHalfYear) {
+        candidates.forEach(({cell, thickSides}) => {
+          const nextBorder = {...(cell.border || {})};
+          thickSides.forEach(side => {
+            const source = nextBorder[side];
+            // 굵은 선만 일반 가는 선으로 낮추고 색상 등 나머지 속성은 보존합니다.
+            nextBorder[side] = {...source, style:"thin"};
+          });
+          cell.border = nextBorder;
+        });
+      }
+      results.push({
+        sheet:sheet.name,
+        thickBorderCells:candidates.length,
+        decision:keepHalfYear ? "반기 테두리 유지" : "굵은 테두리 일반선으로 조정"
+      });
+    });
+    return results;
+  }
   function showWorkbook(wb, name) {
     workbook=wb; currentWorkbook=wb; workbookName=name; selectedSheet=wb.worksheets[0]?.name || "";
+    const halfYearBorderResults = normalizeBranchHalfYearBorders(wb);
+    window.inspectionPlanHalfYearBorderResults = halfYearBorderResults;
+    console.info("[지사별 반기 테두리 판정]", halfYearBorderResults);
     const borderFindings = diagnoseWorkbookBorders(wb);
     window.inspectionPlanBorderDiagnosis = borderFindings;
     console.info("[점검계획표 테두리 진단] 원본은 수정하지 않음", borderFindings);
@@ -1189,13 +1235,21 @@
     if(nextSheetButton) nextSheetButton.onclick=()=>{const names=sheetNames(),index=names.indexOf(selectedSheet);if(index>=0&&index<names.length-1)renderSheet(names[index+1]);};
     if(lastSheetButton) lastSheetButton.onclick=()=>renderSheet(sheetNames()[sheetNames().length-1]);
     if(selectedSheet) renderSheet(selectedSheet);
-    setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개 · 구조 일치/날짜 테두리 비교 후보 " + borderFindings.length + "건 (원본 유지)");
+    const halfYearSummary = halfYearBorderResults.map(item =>
+      item.sheet.replace(/\\(\\d+\\)$/, "") + " " + item.thickBorderCells + "건 " + item.decision
+    ).join(" · ");
+    setStatus(name + " 불러오기 완료 · 지사별 반기 판정: " + (halfYearSummary || "대상 시트 없음") + " · 비교 후보 " + borderFindings.length + "건");
   }
   monthInput.addEventListener("change",()=>loadSavedMonth(monthInput.value));
   historyButton.addEventListener("click",()=>{
     if(!currentWorkbook||!originalWorkbook||!historyRecords.length)return;
     historyView=!historyView;
     workbook=historyView?originalWorkbook:currentWorkbook;
+    if (historyView) {
+      const halfYearBorderResults = normalizeBranchHalfYearBorders(originalWorkbook);
+      window.inspectionPlanHalfYearBorderResults = halfYearBorderResults;
+      console.info("[원본 이력 지사별 반기 테두리 판정]", halfYearBorderResults);
+    }
     historyButton.textContent=historyView?"현재 일정 보기":"변경이력 보기";
     updateActionButtons();
     setStatus(historyView?"원본 자료에 일정 이동 경로를 표시하고 있습니다.":"변경된 일정표를 표시합니다.");
