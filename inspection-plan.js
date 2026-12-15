@@ -1185,7 +1185,7 @@
       const columns = [];
       for (let col = 1; col <= sheet.columnCount; col++) {
         const raw = cellText(header.getCell(col)).trim();
-        if (!/^\\d{1,2}$/.test(raw)) continue;
+        if (!/^\d{1,2}$/.test(raw)) continue;
         const day = Number(raw);
         if (day >= 1 && day <= 31) columns.push({col, day});
       }
@@ -1236,7 +1236,7 @@
     const allRowsByKey = new Map();
     if (allData) {
       allData.rows.forEach(item => {
-        const key = item.office + "\\u001f" + item.equipment + "\\u001f" + item.day;
+        const key = item.office + "\u001f" + item.equipment + "\u001f" + item.day;
         if (!allRowsByKey.has(key)) allRowsByKey.set(key, []);
         allRowsByKey.get(key).push(item);
       });
@@ -1262,7 +1262,7 @@
         candidateCells += cells.length;
         if (cells.length < 3) return;
         cells.forEach(item => {
-          const key = item.office + "\\u001f" + item.equipment + "\\u001f" + item.day;
+          const key = item.office + "\u001f" + item.equipment + "\u001f" + item.day;
           accepted.add(key);
           halfYearKeys.add(sheet.name + "|" + item.row + "|" + item.col);
           retainedCells++;
@@ -1281,7 +1281,7 @@
         item.cell.border = next;
 
         if (allData) {
-          const key = item.office + "\\u001f" + item.equipment + "\\u001f" + item.day;
+          const key = item.office + "\u001f" + item.equipment + "\u001f" + item.day;
           if (accepted.has(key)) {
             (allRowsByKey.get(key) || []).forEach(allItem => {
               halfYearKeys.add("전체|" + allItem.row + "|" + allItem.col);
