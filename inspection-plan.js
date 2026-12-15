@@ -1323,9 +1323,7 @@
           // 날짜 영역의 반복 패턴 또는 라벨 영역의 복수 셀에서 확인될 때만 구조선으로 인정합니다.
           // 아래쪽은 31일 칸 하나에만 남은 굵은선을 행 구분선으로 오인하지 않도록
           // 날짜 영역에서도 반복 확인된 경우에만 보존합니다.
-          keep[side] = side === "bottom"
-            ? dateWidths.length >= edgeThreshold
-            : dateWidths.length >= edgeThreshold || labelWidths.length >= 2;
+          keep[side] = dateWidths.length >= edgeThreshold || labelWidths.length >= 2;
           // 구분선 굵기는 날짜 영역과 라벨 영역에서 실제 확인된 굵은 선의 최빈값을 사용합니다.
           keep[side + "Width"] = modeWidth([...dateWidths, ...labelWidths]) || horizontalBase;
         });
@@ -1562,6 +1560,8 @@
         const office = label(sheet, row, officeCol);
         const equipment = label(sheet, row, equipmentCol);
         if (!office || !equipment) continue;
+        // 이동식축중기·기술직무교육은 별도 구조를 가진 행이므로 월말 고립선 정리에서 제외합니다.
+        if (/이동식축중기|이동식 축중기|기술직무교육|기술 직무 교육/.test(office + " " + equipment)) continue;
         const cell = sheet.getRow(row).getCell(lastDateCol);
         const acceptedHalfYear = halfYearKeys.has(sheet.name + "|" + row + "|" + lastDateCol);
         const border = {...(cell.border || {})};
