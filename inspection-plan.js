@@ -1139,7 +1139,7 @@
   }
   function normalizeBranchHalfYearBorders(wb) {
     const results = [];
-    const sideNames = ["top", "right", "bottom", "left"];
+    const candidateSides = ["top", "bottom", "left"];
     const branchSheets = wb.worksheets.filter(sheet => sheet.name !== "전체");
     const branchDecisions = new Map();
     const officeToBranch = new Map();
@@ -1149,10 +1149,10 @@
     const officeName = (sheet, rowNumber, column) =>
       cellText(mergedMaster(sheet.getRow(rowNumber).getCell(column))).trim();
     const hasThickBorder = cell =>
-      sideNames.some(side => borderWidthPx((cell.border || {})[side]) >= 2);
+      candidateSides.some(side => borderWidthPx((cell.border || {})[side]) >= 2);
     const softenCell = cell => {
       const nextBorder = {...(cell.border || {})};
-      sideNames.forEach(side => {
+      candidateSides.forEach(side => {
         const source = nextBorder[side];
         if (borderWidthPx(source) >= 2) nextBorder[side] = {...source, style:"thin"};
       });
