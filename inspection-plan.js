@@ -811,12 +811,25 @@
     // 모서리 셀이 반기 셀이더라도 마지막 열의 오른쪽 선과 마지막 행의 아래쪽 선이
     // 반기 프레임에 가려지거나 셀 테두리 정규화에 영향을 받지 않도록 표 둘레에 직접 표시합니다.
     if (tableRect && tableRect.width > 0 && tableRect.height > 0) {
+      // 오른쪽 외곽선은 표 전체 폭이 아니라 실제 마지막 날짜 셀의 경계를 기준으로 맞춥니다.
+      // 기존 1px 고정선은 확대해도 일반선처럼 보여 원본 외곽 테두리 굵기를 반영합니다.
+      const lastDateCells = allDateCells.filter(cell => Number(cell.dataset.day) === maxRenderedDay);
+      const lastDateCellRight = lastDateCells.reduce((right, cell) => {
+        const rect = cell.getBoundingClientRect();
+        return Math.max(right, rect.right);
+      }, tableRect.right);
+      const headerLastCell = renderedTable.querySelector("thead tr")?.lastElementChild;
+      const headerLastCellRight = headerLastCell?.getBoundingClientRect().right || 0;
+      const outerRight = Math.max(lastDateCellRight, headerLastCellRight);
+      const outerRightSourceWidth = lastDateCells.reduce((width, cell) =>
+        Math.max(width, Number(cell.dataset.inspectionBaseBorderRightWidth) || 0), 0);
+      const perimeterRightWidth = Math.max(2, outerRightSourceWidth);
       const perimeterRight = document.createElement("span");
       Object.assign(perimeterRight.style, {
         position: "absolute",
-        left: (tableRect.right - stageRect.left - 1) + "px",
+        left: (outerRight - stageRect.left - perimeterRightWidth / 2) + "px",
         top: (tableRect.top - stageRect.top) + "px",
-        width: "1px",
+        width: perimeterRightWidth + "px",
         height: tableRect.height + "px",
         background: "#050608",
         pointerEvents: "none"
