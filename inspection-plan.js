@@ -1176,17 +1176,15 @@
     return findings;
   }
   function normalizeBranchHalfYearBorders(wb) {
-    const sideNames = ["top", "right", "bottom", "left"];
     const branches = wb.worksheets.filter(sheet => sheet.name !== "전체");
     const allSheet = wb.worksheets.find(sheet => sheet.name === "전체");
     const halfYearKeys = new Set();
     const results = [];
     const readDateColumns = sheet => {
-      const header = sheet.getRow(5);
-      const columns = [];
+      const header = sheet.getRow(5), columns = [];
       for (let col = 1; col <= sheet.columnCount; col++) {
         const raw = cellText(header.getCell(col)).trim();
-        if (!/^\d{1,2}$/.test(raw)) continue;
+        if (!/^\\d{1,2}$/.test(raw)) continue;
         const day = Number(raw);
         if (day >= 1 && day <= 31) columns.push({col, day});
       }
@@ -1206,47 +1204,65 @@
       });
       return bestWidth;
     };
-    const normalizeDateGrid = sheet => {
-      const dateCols = readDateColumns(sheet);
-      const rows = [];
-      const horizontal = [], vertical = [];
+    const analyzeSheet = sheet => {
+      const dateCols = readDateColumns(sheet), rows = [], horizontal = [], vertical = [];
+      const officeCol = sheet.name === "전체" ? 3 : 2;
+      const equipmentCol = sheet.name === "전체" ? 4 : 3;
       for (let row = 6; row <= sheet.rowCount; row++) {
-        const office = label(sheet, row, sheet.name === "전체" ? 3 : 2);
-        const equipment = label(sheet, row, sheet.name === "전체" ? 4 : 3);
+        const office = label(sheet, row, officeCol);
+        const equipment = label(sheet, row, equipmentCol);
         if (!office || !equipment) continue;
-        for (const {col,day} of dateCols) {
-          const cell = sheet.getRow(row).getCell(col);
-          const border = cell.border || {};
+        // 특수 일정 영역은 날짜 격자 보정 대상에서 제외하고 원본 가로선을 보존합니다.
+        if (/이동식축중기|이동식 축중기|기술직무교육|기술 직무 교육/.test(office + " " + equipment)) continue;
+        for (const {col, day} of dateCols) {
+          const cell = sheet.getRow(row).getCell(col), border = cell.border || {};
           const widths = {
-            top:borderWidthPx(border.top), bottom:borderWidthPx(border.bottom),
-            left:borderWidthPx(border.left), right:borderWidthPx(border.right)
+            top: borderWidthPx(border.top), bottom: borderWidthPx(border.bottom),
+            left: borderWidthPx(border.left), right: borderWidthPx(border.right)
           };
           horizontal.push(widths.top, widths.bottom);
           vertical.push(widths.left, widths.right);
-          rows.push({row, col, day, office, equipment, cell, widths});
+          rows.push({row, col, day, office, equipment, cell, widths, hasSchedule: !!cellText(cell).trim()});
         }
       }
-      const horizontalBase = modeWidth(horizontal);
-      const verticalBase = modeWidth(vertical);
-      return {rows, horizontalBase, verticalBase, dateCols};
+      const horizontalBase = modeWidth(horizontal), verticalBase = modeWidth(vertical);
+      // 한 행의 날짜 칸 대부분에 걸쳐 반복되는 굵은 선은 지사/영업소/설비 구분선으로 분류합니다.
+      const rowEdges = new Map();
+      rows.forEach(item => {
+        if (!rowEdges.has(item.row)) rowEdges.set(item.row, {top: [], bottom: []});
+        const edges = rowEdges.get(item.row);
+        edges.top.push(item.widths.top);
+        edges.bottom.push(item.widths.bottom);
+      });
+      const separatorEdges = new Map();
+      const edgeThreshold = Math.max(2, Math.ceil(dateCols.length * 0.6));
+      rowEdges.forEach((edges, row) => {
+        const keep = {};
+        ["top", "bottom"].forEach(side => {
+          keep[side] = edges[side].filter(width => width > horizontalBase).length >= edgeThreshold;
+        });
+        separatorEdges.set(row, keep);
+      });
+      return {rows, horizontalBase, verticalBase, dateCols, separatorEdges};
     };
 
-    // 먼저 원본 날짜 칸의 방향별 기본 굵기를 계산하고, 기본선보다 두 방향 모두 강한 칸만 반기 후보로 봅니다.
-    const branchData = branches.map(sheet => ({sheet, ...normalizeDateGrid(sheet)}));
-    const allData = allSheet ? normalizeDateGrid(allSheet) : null;
+    // 먼저 구분선 역할을 분리하고, 실제 일정이 있는 날짜 칸만 반기 후보로 판정합니다.
+    const branchData = branches.map(sheet => ({sheet, ...analyzeSheet(sheet)}));
+    const allData = allSheet ? analyzeSheet(allSheet) : null;
     const allRowsByKey = new Map();
     if (allData) {
       allData.rows.forEach(item => {
-        const key = item.office + "\u001f" + item.equipment + "\u001f" + item.day;
+        const key = item.office + "\\u001f" + item.equipment + "\\u001f" + item.day;
         if (!allRowsByKey.has(key)) allRowsByKey.set(key, []);
         allRowsByKey.get(key).push(item);
       });
     }
 
     branchData.forEach(data => {
-      const {sheet, rows, horizontalBase, verticalBase} = data;
+      const {sheet, rows, horizontalBase, verticalBase, separatorEdges} = data;
       const equipmentGroups = new Map();
       rows.forEach(item => {
+        if (!item.hasSchedule) return;
         const w = item.widths;
         const hasExtraHorizontal = Math.max(w.top, w.bottom) > horizontalBase;
         const hasExtraVertical = Math.max(w.left, w.right) > verticalBase;
@@ -1255,36 +1271,38 @@
         equipmentGroups.get(item.equipment).push(item);
       });
 
-      let candidateCells = 0;
-      let retainedCells = 0;
-      let softenedCells = 0;
+      let candidateCells = 0, retainedCells = 0, softenedCells = 0;
       const accepted = new Set();
       equipmentGroups.forEach((cells, equipment) => {
         candidateCells += cells.length;
         if (cells.length < 3) return;
         cells.forEach(item => {
-          const key = item.office + "\u001f" + item.equipment + "\u001f" + item.day;
+          const key = item.office + "\\u001f" + item.equipment + "\\u001f" + item.day;
           accepted.add(key);
           halfYearKeys.add(sheet.name + "|" + item.row + "|" + item.col);
           retainedCells++;
         });
       });
 
-      // 반기 후보 여부와 관계없이 날짜 격자는 방향별 기본 굵기로 다시 그립니다.
+      // 날짜 격자만 방향별 기준으로 정리하고, 다수의 날짜 칸에 걸친 구분선은 원본 굵기를 보존합니다.
       rows.forEach(item => {
         const next = {...(item.cell.border || {})};
+        const keep = separatorEdges.get(item.row) || {};
         [["top", horizontalBase], ["bottom", horizontalBase],
-         ["left", verticalBase], ["right", verticalBase]].forEach(([side,width]) => {
+         ["left", verticalBase], ["right", verticalBase]].forEach(([side, width]) => {
+          if ((side === "top" || side === "bottom") && keep[side]) return;
           const old = next[side] || {};
-          next[side] = {...old, style:widthStyle(width)};
+          next[side] = {...old, style: widthStyle(width)};
         });
-        if (sideNames.some(side => borderWidthPx(item.cell.border?.[side]) !== borderWidthPx(next[side]))) softenedCells++;
+        if (["top", "bottom", "left", "right"].some(side =>
+          !((side === "top" || side === "bottom") && keep[side]) &&
+          borderWidthPx(item.cell.border?.[side]) !== borderWidthPx(next[side]))) softenedCells++;
         item.cell.border = next;
 
         if (allData) {
-          const key = item.office + "\u001f" + item.equipment + "\u001f" + item.day;
+          const key = item.office + "\\u001f" + item.equipment + "\\u001f" + item.day;
           if (accepted.has(key)) {
-            (allRowsByKey.get(key) || []).forEach(allItem => {
+            (allRowsByKey.get(key) || []).filter(allItem => allItem.hasSchedule).forEach(allItem => {
               halfYearKeys.add("전체|" + allItem.row + "|" + allItem.col);
             });
           }
@@ -1292,23 +1310,21 @@
       });
 
       results.push({
-        sheet:sheet.name,
-        horizontalBase,
-        verticalBase,
-        candidateCells,
-        retainedCells,
-        softenedCells,
-        decision:retainedCells ? "설비별 반기 판정 · 네모 표시" : "반기 미분류 · 원본 날짜 테두리 무시"
+        sheet: sheet.name, horizontalBase, verticalBase, candidateCells,
+        retainedCells, softenedCells,
+        decision: retainedCells ? "일정 입력칸만 설비별 반기 판정 · 네모 표시" : "반기 미분류 · 날짜 테두리만 정리"
       });
     });
 
-    // 전체 시트도 지사별 판정 결과에 맞춰 날짜 격자만 동일한 방향별 기준으로 정리합니다.
+    // 전체 시트도 날짜 칸만 보정합니다. 지사별 구분선과 특수 영역의 원본 선은 유지합니다.
     if (allData) {
       allData.rows.forEach(item => {
         const next = {...(item.cell.border || {})};
+        const keep = allData.separatorEdges.get(item.row) || {};
         [["top", allData.horizontalBase], ["bottom", allData.horizontalBase],
-         ["left", allData.verticalBase], ["right", allData.verticalBase]].forEach(([side,width]) => {
-          next[side] = {...(next[side] || {}), style:widthStyle(width)};
+         ["left", allData.verticalBase], ["right", allData.verticalBase]].forEach(([side, width]) => {
+          if ((side === "top" || side === "bottom") && keep[side]) return;
+          next[side] = {...(next[side] || {}), style: widthStyle(width)};
         });
         item.cell.border = next;
       });
