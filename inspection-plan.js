@@ -1443,7 +1443,7 @@
       const firstDateCol = readDateColumns(sheet)[0]?.col;
       if (!firstDateCol) return;
       const merges = (sheet.model.merges || []).map(ref => {
-        const match = String(ref).match(/([A-Z]+)(\\d+):([A-Z]+)(\\d+)/);
+        const match = String(ref).match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);
         return match ? {
           startRow:Number(match[2]), endRow:Number(match[4]),
           startCol:lettersToNumber(match[1]), endCol:lettersToNumber(match[3])
