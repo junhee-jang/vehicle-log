@@ -1139,45 +1139,79 @@
   }
   function normalizeBranchHalfYearBorders(wb) {
     const results = [];
-    wb.worksheets.forEach(sheet => {
-      // 전체 시트는 지사별 집계가 섞여 있으므로, 각 지사 전용 시트에서 독립 판정합니다.
-      if (sheet.name === "전체") return;
-      const header = sheet.getRow(5);
-      const dateColumns = [];
-      for (let col = 1; col <= sheet.columnCount; col++) {
-        const day = Number(cellText(header.getCell(col)));
-        if (Number.isInteger(day) && day >= 1 && day <= 31) dateColumns.push(col);
-      }
-      if (!dateColumns.length) return;
-      const candidates = [];
-      for (let rowNumber = 6; rowNumber <= sheet.rowCount; rowNumber++) {
-        for (const col of dateColumns) {
-          const cell = sheet.getRow(rowNumber).getCell(col);
-          const border = cell.border || {};
-          const thickSides = ["top", "right", "bottom", "left"].filter(side =>
-            borderWidthPx(border[side]) >= 2
-          );
-          if (thickSides.length) candidates.push({cell, thickSides});
-        }
-      }
-      const keepHalfYear = candidates.length >= 3;
-      if (!keepHalfYear) {
-        candidates.forEach(({cell, thickSides}) => {
-          const nextBorder = {...(cell.border || {})};
-          thickSides.forEach(side => {
-            const source = nextBorder[side];
-            // 굵은 선만 일반 가는 선으로 낮추고 색상 등 나머지 속성은 보존합니다.
-            nextBorder[side] = {...source, style:"thin"};
-          });
-          cell.border = nextBorder;
-        });
-      }
-      results.push({
-        sheet:sheet.name,
-        thickBorderCells:candidates.length,
-        decision:keepHalfYear ? "반기 테두리 유지" : "굵은 테두리 일반선으로 조정"
+    const sideNames = ["top", "right", "bottom", "left"];
+    const branchSheets = wb.worksheets.filter(sheet => sheet.name !== "전체");
+    const branchDecisions = new Map();
+    const officeToBranch = new Map();
+    const mergedMaster = cell => cell && cell.isMerged && cell.master ? cell.master : cell;
+    const equipmentName = (sheet, rowNumber, column) =>
+      cellText(mergedMaster(sheet.getRow(rowNumber).getCell(column))).trim();
+    const officeName = (sheet, rowNumber, column) =>
+      cellText(mergedMaster(sheet.getRow(rowNumber).getCell(column))).trim();
+    const hasThickBorder = cell =>
+      sideNames.some(side => borderWidthPx((cell.border || {})[side]) >= 2);
+    const softenCell = cell => {
+      const nextBorder = {...(cell.border || {})};
+      sideNames.forEach(side => {
+        const source = nextBorder[side];
+        if (borderWidthPx(source) >= 2) nextBorder[side] = {...source, style:"thin"};
       });
+      cell.border = nextBorder;
+    };
+
+    // 먼저 지사 전용 시트에서 설비 유형별 굵은 테두리 셀 수를 독립 집계합니다.
+    branchSheets.forEach(sheet => {
+      const officeCol = 2, equipmentCol = 3;
+      const byEquipment = new Map();
+      const officeSet = new Set();
+      for (let rowNumber = 6; rowNumber <= sheet.rowCount; rowNumber++) {
+        const office = officeName(sheet, rowNumber, officeCol);
+        const equipment = equipmentName(sheet, rowNumber, equipmentCol);
+        if (office) officeSet.add(office);
+        if (!office || !equipment) continue;
+        const cell = mergedMaster(sheet.getRow(rowNumber).getCell(equipmentCol));
+        if (!byEquipment.has(equipment)) byEquipment.set(equipment, new Map());
+        byEquipment.get(equipment).set(cell.address, cell);
+      }
+      officeSet.forEach(office => officeToBranch.set(office, sheet.name));
+      const decisions = new Map();
+      byEquipment.forEach((cells, equipment) => {
+        const thickCells = [...cells.values()].filter(hasThickBorder);
+        const keep = thickCells.length >= 3;
+        if (!keep) thickCells.forEach(softenCell);
+        decisions.set(equipment, {thickBorderCells:thickCells.length, keep});
+        results.push({
+          sheet:sheet.name, equipment, thickBorderCells:thickCells.length,
+          decision:keep ? "반기 테두리 유지" : "굵은 테두리 일반선으로 조정"
+        });
+      });
+      branchDecisions.set(sheet.name, decisions);
     });
+
+    // 전체 시트는 영업소명을 통해 해당 지사 판정을 찾아 동일한 결과를 반영합니다.
+    const allSheet = wb.worksheets.find(sheet => sheet.name === "전체");
+    if (allSheet) {
+      const byTarget = new Map();
+      for (let rowNumber = 6; rowNumber <= allSheet.rowCount; rowNumber++) {
+        const office = officeName(allSheet, rowNumber, 3);
+        const equipment = equipmentName(allSheet, rowNumber, 4);
+        if (!office || !equipment) continue;
+        const branchName = officeToBranch.get(office);
+        const decision = branchName && branchDecisions.get(branchName)?.get(equipment);
+        if (!decision) continue;
+        const cell = mergedMaster(allSheet.getRow(rowNumber).getCell(4));
+        const key = cell.address;
+        if (!byTarget.has(key)) byTarget.set(key, {cell, decision, branchName, office, equipment});
+      }
+      byTarget.forEach(({cell, decision, branchName, office, equipment}) => {
+        if (!decision.keep) softenCell(cell);
+        results.push({
+          sheet:"전체", office, equipment, sourceBranch:branchName,
+          thickBorderCells:decision.thickBorderCells,
+          decision:decision.keep ? "반기 테두리 유지" : "굵은 테두리 일반선으로 조정"
+        });
+      });
+    }
     return results;
   }
   function showWorkbook(wb, name) {
