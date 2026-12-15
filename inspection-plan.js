@@ -1407,15 +1407,27 @@
           if (item.col !== lastDateCol) next.right = {...(next.right || {}), style: "thin"};
           else next.right = {...(next.right || {}), style: widthStyle(outerRightWidth)};
         } else {
-          [["top", horizontalBase], ["bottom", horizontalBase],
-           ["left", verticalBase], ["right", verticalBase]].forEach(([side, width]) => {
-            if ((side === "top" || side === "bottom") && keep[side]) {
-              next[side] = {...(next[side] || {}), style: widthStyle(keep[side + "Width"])};
-              return;
-            }
-            next[side] = {...(next[side] || {}), style: widthStyle(width)};
-          });
-          // 반기 지사도 날짜 표의 맨 오른쪽 외곽선은 행마다 같은 굵기로 복원합니다.
+          const acceptedHalfYearCell = item.hasSchedule &&
+            accepted.has(item.office + "\u001f" + item.equipment + "\u001f" + item.day);
+          if (acceptedHalfYearCell) {
+            // 반기로 확정된 네모 셀은 정상 네 변을 먼저 보존합니다.
+            // 같은 변에 지사 구분선도 있으면 두 선을 겹쳐 그리지 않고 더 굵은 한 줄을 사용합니다.
+            ["top", "bottom"].forEach(side => {
+              if (!keep[side]) return;
+              const mergedWidth = Math.max(borderWidthPx(next[side]), keep[side + "Width"]);
+              next[side] = {...(next[side] || {}), style: widthStyle(mergedWidth)};
+            });
+          } else {
+            [["top", horizontalBase], ["bottom", horizontalBase],
+             ["left", verticalBase], ["right", verticalBase]].forEach(([side, width]) => {
+              if ((side === "top" || side === "bottom") && keep[side]) {
+                next[side] = {...(next[side] || {}), style: widthStyle(keep[side + "Width"])};
+                return;
+              }
+              next[side] = {...(next[side] || {}), style: widthStyle(width)};
+            });
+          }
+          // 마지막 날짜 열의 오른쪽은 반기 네모와 겹쳐도 표 외곽선이 전담합니다.
           if (item.col === lastDateCol) next.right = {...(next.right || {}), style: widthStyle(outerRightWidth)};
         }
         if (["top", "bottom", "left", "right"].some(side =>
@@ -1446,8 +1458,19 @@
       allData.rows.forEach(item => {
         const next = {...(item.cell.border || {})};
         const keep = allData.separatorEdges.get(item.row) || {};
+        const acceptedHalfYearCell = halfYearKeys.has("전체|" + item.row + "|" + item.col);
         [["top", allData.horizontalBase], ["bottom", allData.horizontalBase],
          ["left", allData.verticalBase], ["right", allData.verticalBase]].forEach(([side, width]) => {
+          if (acceptedHalfYearCell) {
+            // 전체 시트에서도 지사 시트에서 확정된 반기 네모의 테두리를 보존합니다.
+            if ((side === "top" || side === "bottom") && keep[side]) {
+              const mergedWidth = Math.max(borderWidthPx(next[side]), keep[side + "Width"]);
+              next[side] = {...(next[side] || {}), style: widthStyle(mergedWidth)};
+            } else if (side === "right" && item.col === lastDateCol) {
+              next.right = {...(next.right || {}), style: widthStyle(outerRightWidth)};
+            }
+            return;
+          }
           if ((side === "top" || side === "bottom") && keep[side]) {
             next[side] = {...(next[side] || {}), style: widthStyle(keep[side + "Width"])};
             return;
