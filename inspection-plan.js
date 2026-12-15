@@ -1547,6 +1547,31 @@
         setOuterSide(bottomRow.getCell(col), "bottom", sharedOuterBottomWidth);
       }
     });
+    // 반기가 아닌 시트의 일반 행에서 마지막 날짜 칸에만 남은 고립된 하단 굵은선을
+    // 최종 외곽선 복원 뒤에도 제거합니다. 실제 마지막 행의 표 외곽선은 보존합니다.
+    const branchDataBySheet = new Map(branchData.map(data => [data.sheet, data]));
+    renderedPerimeters.forEach(({sheet, dateCols, lastRow}) => {
+      const branch = branchDataBySheet.get(sheet);
+      const decision = results.find(result => result.sheet === sheet);
+      if (!branch || decision?.branchIsHalfYear || dateCols.length < 2) return;
+      const lastDateCol = dateCols[dateCols.length - 1].col;
+      const previousDateCols = dateCols.slice(0, -1).map(item => item.col);
+      const officeCol = sheet.name === "전체" ? 3 : 2;
+      const equipmentCol = sheet.name === "전체" ? 4 : 3;
+      for (let row = 6; row < lastRow; row++) {
+        const office = label(sheet, row, officeCol);
+        const equipment = label(sheet, row, equipmentCol);
+        if (!office || !equipment) continue;
+        const lastCell = sheet.getRow(row).getCell(lastDateCol);
+        if (borderWidthPx(lastCell.border?.bottom) <= branch.horizontalBase) continue;
+        const hasOtherThickBottom = previousDateCols.some(col =>
+          borderWidthPx(sheet.getRow(row).getCell(col).border?.bottom) > branch.horizontalBase);
+        if (hasOtherThickBottom) continue;
+        const border = {...(lastCell.border || {})};
+        border.bottom = {...(border.bottom || {}), style:"thin"};
+        lastCell.border = border;
+      }
+    });
     window.inspectionPlanHalfYearCellKeys = halfYearKeys;
     return results;
   }
