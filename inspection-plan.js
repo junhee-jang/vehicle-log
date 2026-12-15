@@ -1311,7 +1311,7 @@
           // 아래쪽은 31일 칸 하나에만 남은 굵은선을 행 구분선으로 오인하지 않도록
           // 날짜 영역에서도 반복 확인된 경우에만 보존합니다.
           keep[side] = side === "bottom"
-            ? dateWidths.length >= edgeThreshold || (labelWidths.length >= 2 && dateWidths.length >= 2)
+            ? dateWidths.length >= edgeThreshold
             : dateWidths.length >= edgeThreshold || labelWidths.length >= 2;
           // 구분선 굵기는 날짜 영역과 라벨 영역에서 실제 확인된 굵은 선의 최빈값을 사용합니다.
           keep[side + "Width"] = modeWidth([...dateWidths, ...labelWidths]) || horizontalBase;
@@ -1389,9 +1389,7 @@
           // 다만 여러 날짜 칸에 걸쳐 확인된 정상적인 가로 구분선은 구조선으로 보존합니다.
           if (keep.top) next.top = {...(next.top || {}), style: widthStyle(keep.topWidth)};
           else next.top = {...(next.top || {}), style: "thin"};
-          // 반복된 날짜영역 구분선은 유지하되, 월말 날짜 한 칸에만 남은 고립선은 제거합니다.
-          if (keep.bottom && item.col === lastDateCol) next.bottom = {...(next.bottom || {}), style: "thin"};
-          else if (keep.bottom) next.bottom = {...(next.bottom || {}), style: widthStyle(keep.bottomWidth)};
+          if (keep.bottom) next.bottom = {...(next.bottom || {}), style: widthStyle(keep.bottomWidth)};
           else next.bottom = {...(next.bottom || {}), style: "thin"};
           // 날짜 영역의 좌우 외곽선만 남기고 내부 세로 굵은 선은 기본 격자로 되돌립니다.
           if (item.col !== firstDateCol) next.left = {...(next.left || {}), style: "thin"};
