@@ -1028,40 +1028,67 @@
     if (page) inspectionResizeObserver.observe(page);
   }
   function diagnoseWorkbookBorders(wb) {
-    const groups = new Map();
     const sideNames = ["top", "right", "bottom", "left"];
+    const findings = [];
+    const equipmentGroups = new Map();
+    const dateGroups = new Map();
     wb.worksheets.forEach(sheet => {
       const isAll = sheet.name === "전체";
       const officeCol = isAll ? 3 : 2;
       const equipmentCol = isAll ? 4 : 3;
+      const header = sheet.getRow(5);
+      const dayColumns = new Map();
+      for (let col = 1; col <= sheet.columnCount; col++) {
+        const day = Number(cellText(header.getCell(col)));
+        if (Number.isInteger(day) && day >= 1 && day <= 31) dayColumns.set(day, col);
+      }
       for (let rowNumber = 6; rowNumber <= sheet.rowCount; rowNumber++) {
         const row = sheet.getRow(rowNumber);
-        const office = cellText(row.getCell(officeCol));
-        const equipment = cellText(row.getCell(equipmentCol));
+        const office = cellText(row.getCell(officeCol)).trim();
+        const equipment = cellText(row.getCell(equipmentCol)).trim();
         if (!office || !equipment) continue;
         const key = office + "\\u001f" + equipment;
-        const cell = row.getCell(equipmentCol);
-        const widths = Object.fromEntries(sideNames.map(side =>
-          [side, borderWidthPx(cell.border?.[side])]));
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push({ sheet: sheet.name, address: cell.address, widths });
+        const labelCell = row.getCell(equipmentCol);
+        const labelWidths = Object.fromEntries(sideNames.map(side =>
+          [side, borderWidthPx(labelCell.border?.[side])]));
+        if (!equipmentGroups.has(key)) equipmentGroups.set(key, []);
+        equipmentGroups.get(key).push({ sheet: sheet.name, address: labelCell.address, widths: labelWidths });
+        for (const [day, col] of dayColumns) {
+          const dateCell = row.getCell(col);
+          const dateKey = key + "\\u001f" + day;
+          if (!dateGroups.has(dateKey)) dateGroups.set(dateKey, []);
+          dateGroups.get(dateKey).push({
+            sheet: sheet.name, address: dateCell.address, day,
+            value: cellText(dateCell),
+            widths: Object.fromEntries(sideNames.map(side =>
+              [side, borderWidthPx(dateCell.border?.[side])]))
+          });
+        }
       }
     });
-    const findings = [];
-    for (const [key, entries] of groups) {
-      if (entries.length < 2) continue;
-      for (const side of sideNames) {
-        const distinct = [...new Set(entries.map(entry => entry.widths[side]))];
-        if (distinct.length < 2) continue;
-        findings.push({
-          item: key.replace("\\u001f", " / "),
-          side,
-          observations: entries.map(entry => ({
-            sheet: entry.sheet, cell: entry.address, width: entry.widths[side]
-          }))
-        });
+    const compareGroups = (groups, category) => {
+      for (const [key, entries] of groups) {
+        if (entries.length < 2) continue;
+        for (const side of sideNames) {
+          const distinct = [...new Set(entries.map(entry => entry.widths[side]))];
+          if (distinct.length < 2) continue;
+          const parts = key.split("\\u001f");
+          findings.push({
+            category,
+            item: category === "날짜 칸"
+              ? parts[0] + " / " + parts[1] + " / " + parts[2] + "일"
+              : parts[0] + " / " + parts[1],
+            side,
+            observations: entries.map(entry => ({
+              sheet: entry.sheet, cell: entry.address, width: entry.widths[side],
+              value: entry.value || ""
+            }))
+          });
+        }
       }
-    }
+    };
+    compareGroups(equipmentGroups, "설비명 셀");
+    compareGroups(dateGroups, "날짜 칸");
     return findings;
   }
   function showWorkbook(wb, name) {
@@ -1071,7 +1098,8 @@
     console.info("[점검계획표 테두리 진단] 원본은 수정하지 않음", borderFindings);
     const diagnosisSummary = diagnosisPanel.querySelector(".inspection-border-diagnosis-summary");
     const diagnosisList = diagnosisPanel.querySelector(".inspection-border-diagnosis-list");
-    diagnosisSummary.textContent = "시트 간 동일 영업소·설비의 테두리 차이 " + borderFindings.length + "건을 발견했습니다. 차이는 오류 확정이 아닌 검토 후보이며 원본은 수정하지 않았습니다.";
+    const dateFindings = borderFindings.filter(item => item.category === "날짜 칸").length;
+    diagnosisSummary.textContent = "설비명 셀 " + (borderFindings.length - dateFindings) + "건 · 동일 영업소·설비·날짜 칸 비교 " + dateFindings + "건의 테두리 차이를 찾았습니다. 모두 검토 후보이며 원본은 수정하지 않았습니다.";
     diagnosisList.replaceChildren();
     if (!borderFindings.length) {
       const empty = document.createElement("div");
@@ -1083,7 +1111,7 @@
         const item = document.createElement("div");
         item.className = "inspection-border-diagnosis-item";
         const label = document.createElement("strong");
-        label.textContent = finding.item + " · " + ({top:"위",right:"오른쪽",bottom:"아래",left:"왼쪽"}[finding.side] || finding.side);
+        label.textContent = (finding.category || "설비명 셀") + " · " + finding.item + " · " + ({top:"위",right:"오른쪽",bottom:"아래",left:"왼쪽"}[finding.side] || finding.side);
         const detail = document.createElement("div");
         detail.textContent = finding.observations.map(o => o.sheet + "!" + o.cell + "=" + o.width + "단계").join(" / ");
         item.append(label, detail);
@@ -1113,7 +1141,7 @@
     if(nextSheetButton) nextSheetButton.onclick=()=>{const names=sheetNames(),index=names.indexOf(selectedSheet);if(index>=0&&index<names.length-1)renderSheet(names[index+1]);};
     if(lastSheetButton) lastSheetButton.onclick=()=>renderSheet(sheetNames()[sheetNames().length-1]);
     if(selectedSheet) renderSheet(selectedSheet);
-    setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개 · 테두리 불일치 후보 " + borderFindings.length + "건 (원본 유지)");
+    setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개 · 날짜/설비 테두리 차이 후보 " + borderFindings.length + "건 (원본 유지)");
   }
   monthInput.addEventListener("change",()=>loadSavedMonth(monthInput.value));
   historyButton.addEventListener("click",()=>{
