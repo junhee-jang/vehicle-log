@@ -1261,10 +1261,10 @@
         if (!item.hasSchedule) return;
         const w = item.widths;
         const keep = separatorEdges.get(item.row) || {};
-        const hasExtraHorizontal = (!keep.top && w.top > horizontalBase) ||
-          (!keep.bottom && w.bottom > horizontalBase);
-        const hasExtraVertical = Math.max(w.left, w.right) > verticalBase;
-        if (!hasExtraHorizontal || !hasExtraVertical) return;
+        const hasCompleteSquare = !keep.top && !keep.bottom &&
+          w.top > horizontalBase && w.bottom > horizontalBase &&
+          w.left > verticalBase && w.right > verticalBase;
+        if (!hasCompleteSquare) return;
         if (!equipmentGroups.has(item.equipment)) equipmentGroups.set(item.equipment, []);
         equipmentGroups.get(item.equipment).push(item);
       });
@@ -1352,7 +1352,7 @@
     const diagnosisSummary = diagnosisPanel.querySelector(".inspection-border-diagnosis-summary");
     const diagnosisList = diagnosisPanel.querySelector(".inspection-border-diagnosis-list");
     diagnosisTitle.textContent = "가로·세로 기준선 및 반기 네모 판정";
-    diagnosisSummary.textContent = "원본 날짜 칸에서 가로·세로 기본 굵기를 각각 계산해 격자를 통일합니다. 기본선보다 가로·세로 양방향이 모두 굵은 칸을 후보로 검색하고, 같은 지사 내 같은 설비에서 3칸 이상이면 해당 날짜에 네모를 생성합니다. 반기 미분류 지사는 원본 날짜 테두리를 무시합니다.";
+    diagnosisSummary.textContent = "원본 날짜 칸에서 가로·세로 기본 굵기를 각각 계산해 격자를 통일합니다. 기본선보다 네 방향 테두리가 모두 굵은 완전한 네모 칸만 후보로 검색하고, 같은 지사 내 같은 설비에서 3칸 이상이면 해당 날짜에 네모를 생성합니다. 반기 미분류 지사는 원본 날짜 테두리를 무시합니다.";
     diagnosisList.replaceChildren();
     halfYearBorderResults.forEach(result => {
       const item = document.createElement("div");
