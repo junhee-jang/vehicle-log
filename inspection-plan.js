@@ -1383,6 +1383,55 @@
         item.cell.border = next;
       });
     }
+    // 화면에 실제 렌더링되는 표의 바깥 둘레를 시트 구조로 찾아 복원합니다.
+    // 특정 영업소명에 의존하지 않으며, 기존 외곽선이 더 굵으면 유지합니다.
+    const renderedPerimeters = wb.worksheets.map(sheet => {
+      const isAllSheet = sheet.name === "전체";
+      const leftCols = isAllSheet ? [2, 3, 4] : [2, 3];
+      const dateCols = readDateColumns(sheet);
+      const lastDateCol = dateCols[dateCols.length - 1]?.col;
+      let lastRow = 5;
+      for (let row = 6; row <= sheet.rowCount; row++) {
+        const hasLabel = leftCols.some(col => cellText(sheet.getRow(row).getCell(col)).trim());
+        const hasSchedule = dateCols.some(({col}) => cellText(sheet.getRow(row).getCell(col)).trim());
+        if (hasLabel || hasSchedule) lastRow = row;
+      }
+      return {sheet, dateCols, lastDateCol, lastRow, leftCols};
+    });
+    const bottomEvidence = renderedPerimeters.flatMap(item => {
+      if (item.lastRow <= 5) return [];
+      const widths = [];
+      for (let col = item.leftCols[0]; col <= (item.lastDateCol || item.leftCols[item.leftCols.length - 1]); col++) {
+        widths.push(borderWidthPx(item.sheet.getRow(item.lastRow).getCell(col).border?.bottom));
+      }
+      return widths.filter(width => width > 0);
+    });
+    const sharedOuterBottomWidth = bottomEvidence.length ? modeWidth(bottomEvidence) : 2;
+    const setOuterSide = (cell, side, width) => {
+      const border = {...(cell.border || {})};
+      const existingWidth = borderWidthPx(border[side]);
+      if (existingWidth < width) {
+        border[side] = {...(border[side] || {}), style: widthStyle(width)};
+        cell.border = border;
+      }
+    };
+    renderedPerimeters.forEach(item => {
+      const {sheet, dateCols, lastDateCol, lastRow, leftCols} = item;
+      if (!lastDateCol || lastRow <= 5) return;
+      // 헤더부터 실제 마지막 표시 행까지 오른쪽 외곽선을 연결합니다.
+      setOuterSide(sheet.getRow(5).getCell(lastDateCol), "right", sharedOuterRightWidth);
+      for (let row = 6; row <= lastRow; row++) {
+        const hasLabel = leftCols.some(col => cellText(sheet.getRow(row).getCell(col)).trim());
+        const hasSchedule = dateCols.some(({col}) => cellText(sheet.getRow(row).getCell(col)).trim());
+        if (!hasLabel && !hasSchedule) continue;
+        setOuterSide(sheet.getRow(row).getCell(lastDateCol), "right", sharedOuterRightWidth);
+      }
+      // 마지막 표시 행의 라벨 영역부터 마지막 날짜 칸까지 아래 외곽선을 연결합니다.
+      const bottomRow = sheet.getRow(lastRow);
+      for (let col = leftCols[0]; col <= lastDateCol; col++) {
+        setOuterSide(bottomRow.getCell(col), "bottom", sharedOuterBottomWidth);
+      }
+    });
     window.inspectionPlanHalfYearCellKeys = halfYearKeys;
     return results;
   }
