@@ -1296,7 +1296,9 @@
           const dateWidths = edges[side].filter(width => width > horizontalBase);
           const labelWidths = edges[side === "top" ? "labelTop" : "labelBottom"]
             .filter(width => width > horizontalBase);
-          keep[side] = dateWidths.length >= edgeThreshold || labelWidths.length > 0;
+          // 라벨 영역의 단 한 칸에 남은 잘못된 굵은선은 행 구분선으로 확대하지 않습니다.
+          // 날짜 영역의 반복 패턴 또는 라벨 영역의 복수 셀에서 확인될 때만 구조선으로 인정합니다.
+          keep[side] = dateWidths.length >= edgeThreshold || labelWidths.length >= 2;
           // 구분선 굵기는 날짜 영역과 라벨 영역에서 실제 확인된 굵은 선의 최빈값을 사용합니다.
           keep[side + "Width"] = modeWidth([...dateWidths, ...labelWidths]) || horizontalBase;
         });
@@ -1315,7 +1317,7 @@
     const sharedOuterRightWidths = branchData.flatMap(data => {
       const lastCol = data.dateCols[data.dateCols.length - 1]?.col;
       return data.rows.filter(item => item.col === lastCol)
-        .map(item => item.widths.right).filter(width => width > 0);
+        .map(item => item.widths.right).filter(width => width > data.verticalBase);
     });
     const sharedOuterRightWidth = sharedOuterRightWidths.length
       ? modeWidth(sharedOuterRightWidths) : 2;
@@ -1435,11 +1437,12 @@
         item.cell.border = next;
       });
     }
-    // 설비 라벨의 오른쪽 끝과 첫 날짜 칸의 왼쪽은 같은 경계선입니다.
-    // 원본에서 한쪽만 굵게 지정되어도 접합부가 어긋나지 않도록 세로 기본 굵기로 통일합니다.
-    const normalizeLabelDateBoundary = (sheet, verticalBase) => {
+    // 설비 영역 오른쪽 경계는 업로드 원본의 행별 테두리에 맡기지 않고 프로그램이 먼저 연속 굵은선으로 만듭니다.
+    // 병합된 설비 셀의 실제 마지막 열을 찾아 기술직무교육 행까지 동일한 굵기로 연결합니다.
+    const normalizeLabelDateBoundary = sheet => {
       const isAllSheet = sheet.name === "전체";
       const equipmentCol = isAllSheet ? 4 : 3;
+      const leftCols = isAllSheet ? [2, 3, 4] : [2, 3];
       const firstDateCol = readDateColumns(sheet)[0]?.col;
       if (!firstDateCol) return;
       const merges = (sheet.model.merges || []).map(ref => {
@@ -1449,22 +1452,28 @@
           startCol:lettersToNumber(match[1]), endCol:lettersToNumber(match[3])
         } : null;
       }).filter(Boolean);
-      for (let row = 5; row <= sheet.rowCount; row++) {
+      let lastRow = 5;
+      for (let row = 6; row <= sheet.rowCount; row++) {
+        const hasLabel = leftCols.some(col => cellText(sheet.getRow(row).getCell(col)).trim());
+        const hasSchedule = readDateColumns(sheet).some(({col}) => cellText(sheet.getRow(row).getCell(col)).trim());
+        if (hasLabel || hasSchedule) lastRow = row;
+      }
+      const boundaryWidth = Math.max(2, sharedOuterRightWidth);
+      for (let row = 5; row <= lastRow; row++) {
         const equipmentMerge = merges.find(m => m.startCol === equipmentCol &&
           row >= m.startRow && row <= m.endRow && m.endCol > equipmentCol);
         const equipmentEndCol = equipmentMerge?.endCol || equipmentCol;
         const rightCell = sheet.getRow(row).getCell(equipmentEndCol);
         const rightBorder = {...(rightCell.border || {})};
-        rightBorder.right = {...(rightBorder.right || {}), style:widthStyle(verticalBase)};
+        rightBorder.right = {...(rightBorder.right || {}), style:widthStyle(boundaryWidth)};
         rightCell.border = rightBorder;
         const dateCell = sheet.getRow(row).getCell(firstDateCol);
         const leftBorder = {...(dateCell.border || {})};
-        leftBorder.left = {...(leftBorder.left || {}), style:widthStyle(verticalBase)};
+        leftBorder.left = {...(leftBorder.left || {}), style:widthStyle(boundaryWidth)};
         dateCell.border = leftBorder;
       }
     };
-    branchData.forEach(data => normalizeLabelDateBoundary(data.sheet, data.verticalBase));
-    if (allData) normalizeLabelDateBoundary(allSheet, allData.verticalBase);
+    wb.worksheets.forEach(normalizeLabelDateBoundary);
 
     // 화면에 실제 렌더링되는 표의 바깥 둘레를 시트 구조로 찾아 복원합니다.
     // 특정 영업소명에 의존하지 않으며, 기존 외곽선이 더 굵으면 유지합니다.
@@ -1502,12 +1511,10 @@
       const {sheet, dateCols, lastDateCol, lastRow, leftCols} = item;
       if (!lastDateCol || lastRow <= 5) return;
       // 헤더부터 실제 마지막 표시 행까지 오른쪽 외곽선을 연결합니다.
-      setOuterSide(sheet.getRow(5).getCell(lastDateCol), "right", sharedOuterRightWidth);
+      setOuterSide(sheet.getRow(5).getCell(lastDateCol), "right", Math.max(2, sharedOuterRightWidth));
       for (let row = 6; row <= lastRow; row++) {
-        const hasLabel = leftCols.some(col => cellText(sheet.getRow(row).getCell(col)).trim());
-        const hasSchedule = dateCols.some(({col}) => cellText(sheet.getRow(row).getCell(col)).trim());
-        if (!hasLabel && !hasSchedule) continue;
-        setOuterSide(sheet.getRow(row).getCell(lastDateCol), "right", sharedOuterRightWidth);
+        // 중간에 일정이 없는 행도 건너뛰지 않아 맨 오른쪽 외곽선을 끊김 없이 연결합니다.
+        setOuterSide(sheet.getRow(row).getCell(lastDateCol), "right", Math.max(2, sharedOuterRightWidth));
       }
       // 마지막 표시 행의 라벨 영역부터 마지막 날짜 칸까지 아래 외곽선을 연결합니다.
       const bottomRow = sheet.getRow(lastRow);
