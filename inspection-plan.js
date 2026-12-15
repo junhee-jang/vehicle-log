@@ -54,6 +54,7 @@
   let moveBusy = false;
   let workbookName = "";
   let selectedSheet = "";
+  let currentHalfYearCellKeys = new Set();
   let renderSequence = 0;
   let pendingFile = null;
   let excelJsPromise = null;
@@ -1320,6 +1321,7 @@
     // 원본 진단을 기록한 뒤, 현재 표시용 워크북의 날짜 칸에만 지사별 반기 기준을 적용합니다.
     const borderFindings = diagnoseWorkbookBorders(wb);
     const halfYearBorderResults = normalizeBranchHalfYearBorders(wb);
+    currentHalfYearCellKeys = window.inspectionPlanHalfYearCellKeys || new Set();
     window.inspectionPlanBorderDiagnosis = borderFindings;
     window.inspectionPlanHalfYearBorderResults = halfYearBorderResults;
     console.info("[점검계획표 테두리 진단] 보정 전 원본", borderFindings);
@@ -1372,7 +1374,10 @@
       // 원본 이력 화면은 진단만 수행하고 원본 워크북의 테두리를 변경하지 않습니다.
       window.inspectionPlanBorderDiagnosis = diagnoseWorkbookBorders(originalWorkbook);
       window.inspectionPlanHalfYearBorderResults = [];
+      window.inspectionPlanHalfYearCellKeys = new Set();
       console.info("[원본 이력 테두리 진단]", window.inspectionPlanBorderDiagnosis);
+    } else {
+      window.inspectionPlanHalfYearCellKeys = currentHalfYearCellKeys;
     }
     historyButton.textContent=historyView?"현재 일정 보기":"변경이력 보기";
     updateActionButtons();
