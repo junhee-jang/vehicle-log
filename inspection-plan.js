@@ -5,6 +5,14 @@
   const fileInput = $("inspectionPlanFile");
   const status = $("inspectionPlanStatus");
   const sheetHost = $("inspectionPlanSheet");
+  const diagnosisPanel = document.createElement("section");
+  diagnosisPanel.className = "inspection-border-diagnosis";
+  diagnosisPanel.setAttribute("aria-live", "polite");
+  diagnosisPanel.innerHTML = '<div class="inspection-border-diagnosis-title">원본 엑셀 테두리 진단</div><div class="inspection-border-diagnosis-summary">엑셀을 불러오면 시트 간 차이를 분석합니다.</div><div class="inspection-border-diagnosis-list"></div>';
+  status.insertAdjacentElement("afterend", diagnosisPanel);
+  const diagnosisStyle = document.createElement("style");
+  diagnosisStyle.textContent = '.inspection-border-diagnosis{margin:8px 0 12px;padding:10px 12px;border:1px solid #394657;border-radius:9px;background:#171d26;color:#dbe4ee;font-size:12px}.inspection-border-diagnosis-title{font-weight:800;margin-bottom:5px}.inspection-border-diagnosis-summary{color:#aeb9c7;line-height:1.5}.inspection-border-diagnosis-list{display:grid;gap:5px;margin-top:7px}.inspection-border-diagnosis-item{padding:6px 8px;border-radius:6px;background:#222b37;line-height:1.45}.inspection-border-diagnosis-item strong{color:#f3c879}.inspection-border-diagnosis-empty{color:#8fd3b2;margin-top:5px}';
+  document.head.appendChild(diagnosisStyle);
   const navigation = document.createElement("div");
   navigation.className = "inspection-sheet-navigation";
   navigation.setAttribute("aria-label", "엑셀 시트 이동");
@@ -1061,6 +1069,32 @@
     const borderFindings = diagnoseWorkbookBorders(wb);
     window.inspectionPlanBorderDiagnosis = borderFindings;
     console.info("[점검계획표 테두리 진단] 원본은 수정하지 않음", borderFindings);
+    const diagnosisSummary = diagnosisPanel.querySelector(".inspection-border-diagnosis-summary");
+    const diagnosisList = diagnosisPanel.querySelector(".inspection-border-diagnosis-list");
+    diagnosisSummary.textContent = "시트 간 동일 영업소·설비의 테두리 차이 " + borderFindings.length + "건을 발견했습니다. 차이는 오류 확정이 아닌 검토 후보이며 원본은 수정하지 않았습니다.";
+    diagnosisList.replaceChildren();
+    if (!borderFindings.length) {
+      const empty = document.createElement("div");
+      empty.className = "inspection-border-diagnosis-empty";
+      empty.textContent = "현재 비교 범위에서 시트 간 차이가 발견되지 않았습니다.";
+      diagnosisList.appendChild(empty);
+    } else {
+      borderFindings.slice(0, 30).forEach(finding => {
+        const item = document.createElement("div");
+        item.className = "inspection-border-diagnosis-item";
+        const label = document.createElement("strong");
+        label.textContent = finding.item + " · " + ({top:"위",right:"오른쪽",bottom:"아래",left:"왼쪽"}[finding.side] || finding.side);
+        const detail = document.createElement("div");
+        detail.textContent = finding.observations.map(o => o.sheet + "!" + o.cell + "=" + o.width + "단계").join(" / ");
+        item.append(label, detail);
+        diagnosisList.appendChild(item);
+      });
+      if (borderFindings.length > 30) {
+        const more = document.createElement("div");
+        more.textContent = "외 " + (borderFindings.length - 30) + "건";
+        diagnosisList.appendChild(more);
+      }
+    }
     historyView=false; selectedCell=null;
     historyButton.textContent="변경이력 보기";
     tabs.replaceChildren();
