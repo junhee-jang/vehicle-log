@@ -1298,7 +1298,11 @@
             .filter(width => width > horizontalBase);
           // 라벨 영역의 단 한 칸에 남은 잘못된 굵은선은 행 구분선으로 확대하지 않습니다.
           // 날짜 영역의 반복 패턴 또는 라벨 영역의 복수 셀에서 확인될 때만 구조선으로 인정합니다.
-          keep[side] = dateWidths.length >= edgeThreshold || labelWidths.length >= 2;
+          // 아래쪽은 31일 칸 하나에만 남은 굵은선을 행 구분선으로 오인하지 않도록
+          // 날짜 영역에서도 반복 확인된 경우에만 보존합니다.
+          keep[side] = side === "bottom"
+            ? dateWidths.length >= edgeThreshold || (labelWidths.length >= 2 && dateWidths.length >= 2)
+            : dateWidths.length >= edgeThreshold || labelWidths.length >= 2;
           // 구분선 굵기는 날짜 영역과 라벨 영역에서 실제 확인된 굵은 선의 최빈값을 사용합니다.
           keep[side + "Width"] = modeWidth([...dateWidths, ...labelWidths]) || horizontalBase;
         });
@@ -1319,8 +1323,9 @@
       return data.rows.filter(item => item.col === lastCol)
         .map(item => item.widths.right).filter(width => width > data.verticalBase);
     });
-    const sharedOuterRightWidth = sharedOuterRightWidths.length
-      ? modeWidth(sharedOuterRightWidths) : 2;
+    // 마지막 날짜 열의 바깥선은 모든 시트에서 동일한 굵은 외곽선으로 복원합니다.
+    const sharedOuterRightWidth = Math.max(3, sharedOuterRightWidths.length
+      ? modeWidth(sharedOuterRightWidths) : 3);
     branchData.forEach(data => { data.outerRightWidth = sharedOuterRightWidth; });
     const allData = allSheet ? analyzeSheet(allSheet) : null;
     if (allData) allData.outerRightWidth = sharedOuterRightWidth;
