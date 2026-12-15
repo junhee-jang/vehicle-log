@@ -326,3 +326,6 @@
   border:0!important;
   box-shadow:none!important;
 }
+
+/* v111: 35% 화면에서도 반기 프레임과 일정 글자가 선명하게 보이도록 보정 */
+.inspection-calendar-table .inspection-event{font-weight:800!important;}
