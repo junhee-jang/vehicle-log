@@ -1051,12 +1051,17 @@
         } : null;
       }).filter(Boolean);
       const records = [];
+      const seenLabelCells = new Set();
       for (let rowNumber = 6; rowNumber <= sheet.rowCount; rowNumber++) {
         const row = sheet.getRow(rowNumber);
-        const office = cellText(row.getCell(officeCol)).trim();
-        const equipment = cellText(row.getCell(equipmentCol)).trim();
+        const masterCell = cell => cell && cell.isMerged && cell.master ? cell.master : cell;
+        const office = cellText(masterCell(row.getCell(officeCol))).trim();
+        const equipmentCell = masterCell(row.getCell(equipmentCol));
+        const equipment = cellText(equipmentCell).trim();
         if (!office || !equipment) continue;
-        const labelCell = row.getCell(equipmentCol);
+        const labelCell = equipmentCell;
+        if (seenLabelCells.has(labelCell.address)) continue;
+        seenLabelCells.add(labelCell.address);
         const widths = Object.fromEntries(sideNames.map(side =>
           [side, borderWidthPx(labelCell.border?.[side])]));
         const merged = merges.some(m => rowNumber >= m.startRow && rowNumber <= m.endRow &&
@@ -1103,7 +1108,7 @@
           const count = run.entries.length;
           const position = count === 1 ? "단일행" :
             index === 0 ? "첫행" : index === count - 1 ? "마지막행" : "중간행";
-          const key = [entry.equipment, position, entry.merged ? "병합" : "일반"].join("\\u001f");
+          const key = [entry.office, entry.equipment, position, entry.merged ? "병합" : "일반"].join("\\u001f");
           if (!structuralGroups.has(key)) structuralGroups.set(key, []);
           structuralGroups.get(key).push({...entry, position, runLength:count});
         });
@@ -1133,7 +1138,7 @@
     compareGroups(equipmentGroups, "설비명 셀", parts => parts[0] + " / " + parts[1]);
     compareGroups(dateGroups, "날짜 칸", parts => parts[0] + " / " + parts[1] + " / " + parts[2] + "일");
     compareGroups(structuralGroups, "구조 일치 비교", (parts, entries) =>
-      parts[0] + " · " + parts[1] + " · " + parts[2] + " · " +
+      parts[0] + " / " + parts[1] + " · " + parts[2] + " · " + parts[3] + " · " +
       entries.length + "개 셀");
     return findings;
   }
@@ -1216,18 +1221,18 @@
   }
   function showWorkbook(wb, name) {
     workbook=wb; currentWorkbook=wb; workbookName=name; selectedSheet=wb.worksheets[0]?.name || "";
-    const halfYearBorderResults = normalizeBranchHalfYearBorders(wb);
-    window.inspectionPlanHalfYearBorderResults = halfYearBorderResults;
-    console.info("[지사별 반기 테두리 판정]", halfYearBorderResults);
+    // 먼저 현재 엑셀의 원본 테두리를 진단하고, 근거가 검증되지 않은 자동 보정은 실행하지 않습니다.
     const borderFindings = diagnoseWorkbookBorders(wb);
     window.inspectionPlanBorderDiagnosis = borderFindings;
-    console.info("[점검계획표 테두리 진단] 원본은 수정하지 않음", borderFindings);
+    window.inspectionPlanHalfYearBorderResults = [];
+    const halfYearBorderResults = [];
+    console.info("[점검계획표 테두리 진단] 보정 전 원본", borderFindings);
     const diagnosisSummary = diagnosisPanel.querySelector(".inspection-border-diagnosis-summary");
     const diagnosisList = diagnosisPanel.querySelector(".inspection-border-diagnosis-list");
     const dateFindings = borderFindings.filter(item => item.category === "날짜 칸").length;
     const structuralFindings = borderFindings.filter(item => item.category === "구조 일치 비교").length;
     const labelFindings = borderFindings.length - dateFindings - structuralFindings;
-    diagnosisSummary.textContent = "동일 영업소 설비명 " + labelFindings + "건 · 구조 일치 비교 " + structuralFindings + "건 · 날짜 칸 " + dateFindings + "건. 설비 구간의 첫행/중간행/마지막행과 병합 여부가 같은 셀끼리 비교하며 원본은 자동 수정하지 않습니다.";
+    diagnosisSummary.textContent = "원본 기준 · 동일 영업소 설비명 " + labelFindings + "건 · 영업소/설비/행위치/병합구조 비교 " + structuralFindings + "건 · 날짜 칸 " + dateFindings + "건. 원본 테두리는 보존하며 판정 근거가 검증되기 전까지 자동 보정하지 않습니다.";
     diagnosisList.replaceChildren();
     if (!borderFindings.length) {
       const empty = document.createElement("div");
@@ -1272,7 +1277,7 @@
     const halfYearSummary = halfYearBorderResults.map(item =>
       item.sheet.replace(/\(\d+\)$/, "") + " " + item.thickBorderCells + "건 " + item.decision
     ).join(" · ");
-    setStatus(name + " 불러오기 완료 · 지사별 반기 판정: " + (halfYearSummary || "대상 시트 없음") + " · 비교 후보 " + borderFindings.length + "건");
+    setStatus(name + " 불러오기 완료 · 원본 테두리 보존 · 자동 보정 보류 · 비교 후보 " + borderFindings.length + "건");
   }
   monthInput.addEventListener("change",()=>loadSavedMonth(monthInput.value));
   historyButton.addEventListener("click",()=>{
@@ -1280,9 +1285,10 @@
     historyView=!historyView;
     workbook=historyView?originalWorkbook:currentWorkbook;
     if (historyView) {
-      const halfYearBorderResults = normalizeBranchHalfYearBorders(originalWorkbook);
-      window.inspectionPlanHalfYearBorderResults = halfYearBorderResults;
-      console.info("[원본 이력 지사별 반기 테두리 판정]", halfYearBorderResults);
+      // 원본 이력 화면은 진단만 수행하고 원본 워크북의 테두리를 변경하지 않습니다.
+      window.inspectionPlanBorderDiagnosis = diagnoseWorkbookBorders(originalWorkbook);
+      window.inspectionPlanHalfYearBorderResults = [];
+      console.info("[원본 이력 테두리 진단]", window.inspectionPlanBorderDiagnosis);
     }
     historyButton.textContent=historyView?"현재 일정 보기":"변경이력 보기";
     updateActionButtons();
