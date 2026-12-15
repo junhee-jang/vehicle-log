@@ -1031,6 +1031,7 @@
     const sideNames = ["top", "right", "bottom", "left"];
     const findings = [];
     const equipmentGroups = new Map();
+    const equipmentTypeGroups = new Map();
     const dateGroups = new Map();
     wb.worksheets.forEach(sheet => {
       const isAll = sheet.name === "전체";
@@ -1052,7 +1053,9 @@
         const labelWidths = Object.fromEntries(sideNames.map(side =>
           [side, borderWidthPx(labelCell.border?.[side])]));
         if (!equipmentGroups.has(key)) equipmentGroups.set(key, []);
-        equipmentGroups.get(key).push({ sheet: sheet.name, address: labelCell.address, widths: labelWidths });
+        equipmentGroups.get(key).push({ sheet: sheet.name, office, equipment, address: labelCell.address, widths: labelWidths });
+        if (!equipmentTypeGroups.has(equipment)) equipmentTypeGroups.set(equipment, []);
+        equipmentTypeGroups.get(equipment).push({ sheet: sheet.name, office, equipment, address: labelCell.address, widths: labelWidths });
         for (const [day, col] of dayColumns) {
           const dateCell = row.getCell(col);
           const dateKey = key + "\\u001f" + day;
@@ -1089,6 +1092,29 @@
     };
     compareGroups(equipmentGroups, "설비명 셀");
     compareGroups(dateGroups, "날짜 칸");
+    // 같은 설비 유형이 여러 영업소·시트에서 반복되는 구조를 추가로 비교합니다.
+    // 다수 패턴과 다른 셀을 후보로만 표시하며, 원본 테두리는 자동 변경하지 않습니다.
+    for (const [equipment, entries] of equipmentTypeGroups) {
+      if (entries.length < 3) continue;
+      for (const side of sideNames) {
+        const counts = new Map();
+        entries.forEach(entry => counts.set(entry.widths[side], (counts.get(entry.widths[side]) || 0) + 1));
+        if (counts.size < 2) continue;
+        const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+        const [commonWidth, commonCount] = ranked[0];
+        const outliers = entries.filter(entry => entry.widths[side] !== commonWidth);
+        if (!outliers.length || commonCount < 2) continue;
+        findings.push({
+          category: "설비 유형 공통패턴",
+          item: equipment + " · 공통 " + commonWidth + "단계 (" + commonCount + "/" + entries.length + ")",
+          side,
+          observations: entries.map(entry => ({
+            sheet: entry.sheet, cell: entry.address, width: entry.widths[side],
+            value: entry.office + " / " + entry.equipment
+          }))
+        });
+      }
+    }
     return findings;
   }
   function showWorkbook(wb, name) {
@@ -1099,7 +1125,9 @@
     const diagnosisSummary = diagnosisPanel.querySelector(".inspection-border-diagnosis-summary");
     const diagnosisList = diagnosisPanel.querySelector(".inspection-border-diagnosis-list");
     const dateFindings = borderFindings.filter(item => item.category === "날짜 칸").length;
-    diagnosisSummary.textContent = "설비명 셀 " + (borderFindings.length - dateFindings) + "건 · 동일 영업소·설비·날짜 칸 비교 " + dateFindings + "건의 테두리 차이를 찾았습니다. 모두 검토 후보이며 원본은 수정하지 않았습니다.";
+    const typeFindings = borderFindings.filter(item => item.category === "설비 유형 공통패턴").length;
+    const labelFindings = borderFindings.length - dateFindings - typeFindings;
+    diagnosisSummary.textContent = "동일 영업소 설비명 " + labelFindings + "건 · 설비 유형 공통패턴 " + typeFindings + "건 · 날짜 칸 " + dateFindings + "건. 공통패턴은 여러 영업소·시트의 다수값과 다른 셀을 후보로만 표시하며 원본은 자동 수정하지 않습니다.";
     diagnosisList.replaceChildren();
     if (!borderFindings.length) {
       const empty = document.createElement("div");
@@ -1141,7 +1169,7 @@
     if(nextSheetButton) nextSheetButton.onclick=()=>{const names=sheetNames(),index=names.indexOf(selectedSheet);if(index>=0&&index<names.length-1)renderSheet(names[index+1]);};
     if(lastSheetButton) lastSheetButton.onclick=()=>renderSheet(sheetNames()[sheetNames().length-1]);
     if(selectedSheet) renderSheet(selectedSheet);
-    setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개 · 날짜/설비 테두리 차이 후보 " + borderFindings.length + "건 (원본 유지)");
+    setStatus(name + " 불러오기 완료 · 시트 " + wb.worksheets.length + "개 · 설비 유형/날짜 테두리 비교 후보 " + borderFindings.length + "건 (원본 유지)");
   }
   monthInput.addEventListener("change",()=>loadSavedMonth(monthInput.value));
   historyButton.addEventListener("click",()=>{
