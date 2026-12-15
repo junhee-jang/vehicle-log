@@ -692,6 +692,12 @@
     }
     borderOverlay.replaceChildren();
     const stageRect = tableStage.getBoundingClientRect();
+    const perimeterTable = renderedTable.querySelector(".inspection-calendar-table");
+    const tableRect = perimeterTable?.getBoundingClientRect();
+    const tableLeft = tableRect ? tableRect.left - stageRect.left : 0;
+    const tableRight = tableRect ? tableRect.right - stageRect.left : Infinity;
+    const tableTop = tableRect ? tableRect.top - stageRect.top : 0;
+    const tableBottom = tableRect ? tableRect.bottom - stageRect.top : Infinity;
     const allDateCells = [...renderedTable.querySelectorAll("td.inspection-calendar-cell")];
     const textCandidates = allDateCells.filter(cell => /□|반기/.test(cell.textContent || ""));
     const squareMarks = allDateCells.flatMap(cell => Array.from(cell.textContent || "").filter(char => /[□▢▣■◻◽◾▪▫☐☑☒ㅁ]/u.test(char)));
@@ -721,16 +727,24 @@
           if (sourceWidth < 2) return;
           let left, top, width, height, key;
           if (orientation === "horizontal") {
-            left = rect.left - stageRect.left;
+            // 가로 굵은선의 양 끝을 0.5px만 연장해 일반 세로선과 틈 없이 만나게 합니다.
+            // 표 바깥으로는 넘기지 않으며, 세로선 자체의 굵기는 변경하지 않습니다.
+            const rawLeft = rect.left - stageRect.left;
+            const rawRight = rect.right - stageRect.left;
+            left = Math.max(tableLeft, rawLeft - 0.5);
+            const right = Math.min(tableRight, rawRight + 0.5);
             top = (side === "Top" ? rect.top : rect.bottom) - stageRect.top;
-            width = rect.width;
+            width = Math.max(0, right - left);
             height = 1;
             key = "h:" + Math.round(left * 2) / 2 + ":" + Math.round(top * 2) / 2 + ":" + Math.round(width * 2) / 2;
           } else {
             left = (side === "Left" ? rect.left : rect.right) - stageRect.left;
-            top = rect.top - stageRect.top;
+            const rawTop = rect.top - stageRect.top;
+            const rawBottom = rect.bottom - stageRect.top;
+            top = Math.max(tableTop, rawTop - 0.5);
+            const bottom = Math.min(tableBottom, rawBottom + 0.5);
             width = 1;
-            height = rect.height;
+            height = Math.max(0, bottom - top);
             key = "v:" + Math.round(left * 2) / 2 + ":" + Math.round(top * 2) / 2 + ":" + Math.round(height * 2) / 2;
           }
           if (seenLines.has(key)) return;
@@ -786,8 +800,6 @@
     // 반기 네모 프레임과 표 외곽선은 서로 다른 레이어로 그립니다.
     // 모서리 셀이 반기 셀이더라도 마지막 열의 오른쪽 선과 마지막 행의 아래쪽 선이
     // 반기 프레임에 가려지거나 셀 테두리 정규화에 영향을 받지 않도록 표 둘레에 직접 표시합니다.
-    const perimeterTable = renderedTable.querySelector(".inspection-calendar-table");
-    const tableRect = perimeterTable?.getBoundingClientRect();
     if (tableRect && tableRect.width > 0 && tableRect.height > 0) {
       const perimeterRight = document.createElement("span");
       Object.assign(perimeterRight.style, {
@@ -1281,10 +1293,12 @@
       rowEdges.forEach((edges, row) => {
         const keep = {};
         ["top", "bottom"].forEach(side => {
-          const dateEvidence = edges[side].filter(width => width > horizontalBase).length >= edgeThreshold;
-          const labelEvidence = edges[side === "top" ? "labelTop" : "labelBottom"]
-            .some(width => width > horizontalBase);
-          keep[side] = dateEvidence || labelEvidence;
+          const dateWidths = edges[side].filter(width => width > horizontalBase);
+          const labelWidths = edges[side === "top" ? "labelTop" : "labelBottom"]
+            .filter(width => width > horizontalBase);
+          keep[side] = dateWidths.length >= edgeThreshold || labelWidths.length > 0;
+          // 구분선 굵기는 날짜 영역과 라벨 영역에서 실제 확인된 굵은 선의 최빈값을 사용합니다.
+          keep[side + "Width"] = modeWidth([...dateWidths, ...labelWidths]) || horizontalBase;
         });
         separatorEdges.set(row, keep);
       });
@@ -1356,8 +1370,10 @@
         if (!branchIsHalfYear) {
           // 반기가 아닌 지사는 날짜 셀에 남은 개별 굵은 테두리(ㄷ자 등)를 반기 표시로 인정하지 않습니다.
           // 다만 여러 날짜 칸에 걸쳐 확인된 정상적인 가로 구분선은 구조선으로 보존합니다.
-          if (!keep.top) next.top = {...(next.top || {}), style: "thin"};
-          if (!keep.bottom) next.bottom = {...(next.bottom || {}), style: "thin"};
+          if (keep.top) next.top = {...(next.top || {}), style: widthStyle(keep.topWidth)};
+          else next.top = {...(next.top || {}), style: "thin"};
+          if (keep.bottom) next.bottom = {...(next.bottom || {}), style: widthStyle(keep.bottomWidth)};
+          else next.bottom = {...(next.bottom || {}), style: "thin"};
           // 날짜 영역의 좌우 외곽선만 남기고 내부 세로 굵은 선은 기본 격자로 되돌립니다.
           if (item.col !== firstDateCol) next.left = {...(next.left || {}), style: "thin"};
           if (item.col !== lastDateCol) next.right = {...(next.right || {}), style: "thin"};
@@ -1365,7 +1381,10 @@
         } else {
           [["top", horizontalBase], ["bottom", horizontalBase],
            ["left", verticalBase], ["right", verticalBase]].forEach(([side, width]) => {
-            if ((side === "top" || side === "bottom") && keep[side]) return;
+            if ((side === "top" || side === "bottom") && keep[side]) {
+              next[side] = {...(next[side] || {}), style: widthStyle(keep[side + "Width"])};
+              return;
+            }
             next[side] = {...(next[side] || {}), style: widthStyle(width)};
           });
           // 반기 지사도 날짜 표의 맨 오른쪽 외곽선은 행마다 같은 굵기로 복원합니다.
@@ -1401,7 +1420,10 @@
         const keep = allData.separatorEdges.get(item.row) || {};
         [["top", allData.horizontalBase], ["bottom", allData.horizontalBase],
          ["left", allData.verticalBase], ["right", allData.verticalBase]].forEach(([side, width]) => {
-          if ((side === "top" || side === "bottom") && keep[side]) return;
+          if ((side === "top" || side === "bottom") && keep[side]) {
+            next[side] = {...(next[side] || {}), style: widthStyle(keep[side + "Width"])};
+            return;
+          }
           // 전체 시트에서도 날짜 영역의 좌우 바깥 테두리는 원본 굵기를 보존합니다.
           if (side === "left" && item.col === firstDateCol) return;
           if (side === "right" && item.col === lastDateCol) {
@@ -1413,6 +1435,37 @@
         item.cell.border = next;
       });
     }
+    // 설비 라벨의 오른쪽 끝과 첫 날짜 칸의 왼쪽은 같은 경계선입니다.
+    // 원본에서 한쪽만 굵게 지정되어도 접합부가 어긋나지 않도록 세로 기본 굵기로 통일합니다.
+    const normalizeLabelDateBoundary = (sheet, verticalBase) => {
+      const isAllSheet = sheet.name === "전체";
+      const equipmentCol = isAllSheet ? 4 : 3;
+      const firstDateCol = readDateColumns(sheet)[0]?.col;
+      if (!firstDateCol) return;
+      const merges = (sheet.model.merges || []).map(ref => {
+        const match = String(ref).match(/([A-Z]+)(\\d+):([A-Z]+)(\\d+)/);
+        return match ? {
+          startRow:Number(match[2]), endRow:Number(match[4]),
+          startCol:lettersToNumber(match[1]), endCol:lettersToNumber(match[3])
+        } : null;
+      }).filter(Boolean);
+      for (let row = 5; row <= sheet.rowCount; row++) {
+        const equipmentMerge = merges.find(m => m.startCol === equipmentCol &&
+          row >= m.startRow && row <= m.endRow && m.endCol > equipmentCol);
+        const equipmentEndCol = equipmentMerge?.endCol || equipmentCol;
+        const rightCell = sheet.getRow(row).getCell(equipmentEndCol);
+        const rightBorder = {...(rightCell.border || {})};
+        rightBorder.right = {...(rightBorder.right || {}), style:widthStyle(verticalBase)};
+        rightCell.border = rightBorder;
+        const dateCell = sheet.getRow(row).getCell(firstDateCol);
+        const leftBorder = {...(dateCell.border || {})};
+        leftBorder.left = {...(leftBorder.left || {}), style:widthStyle(verticalBase)};
+        dateCell.border = leftBorder;
+      }
+    };
+    branchData.forEach(data => normalizeLabelDateBoundary(data.sheet, data.verticalBase));
+    if (allData) normalizeLabelDateBoundary(allSheet, allData.verticalBase);
+
     // 화면에 실제 렌더링되는 표의 바깥 둘레를 시트 구조로 찾아 복원합니다.
     // 특정 영업소명에 의존하지 않으며, 기존 외곽선이 더 굵으면 유지합니다.
     const renderedPerimeters = wb.worksheets.map(sheet => {
