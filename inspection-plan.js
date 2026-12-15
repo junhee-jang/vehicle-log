@@ -750,37 +750,43 @@
       halfYearCells.forEach(cell => {
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
-        const frame = document.createElement("span");
-        Object.assign(frame.style, {
-          position: "absolute",
-          left: (rect.left - stageRect.left) + "px",
-          top: (rect.top - stageRect.top) + "px",
-          width: rect.width + "px",
-          height: rect.height + "px",
-          boxSizing: "border-box",
-          border: "1px solid #050608",
-          pointerEvents: "none"
+        const edges = [
+          [rect.left, rect.top, rect.width, 1],
+          [rect.left, rect.bottom - 1, rect.width, 1],
+          [rect.left, rect.top, 1, rect.height],
+          [rect.right - 1, rect.top, 1, rect.height]
+        ];
+        edges.forEach(([x, y, width, height]) => {
+          const edge = document.createElement("span");
+          Object.assign(edge.style, {
+            position: "absolute", left: (x - stageRect.left) + "px",
+            top: (y - stageRect.top) + "px", width: width + "px",
+            height: height + "px", background: "#050608", pointerEvents: "none"
+          });
+          borderOverlay.appendChild(edge);
         });
-        borderOverlay.appendChild(frame);
-        drawn++;
+        drawn += 4;
       });
     } else {
       halfYearCells.forEach(cell => {
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
-        const frame = document.createElement("span");
-        Object.assign(frame.style, {
-          position: "absolute",
-          left: (rect.left - stageRect.left) + "px",
-          top: (rect.top - stageRect.top) + "px",
-          width: rect.width + "px",
-          height: rect.height + "px",
-          boxSizing: "border-box",
-          border: "1px solid #050608",
-          pointerEvents: "none"
+        const edges = [
+          [rect.left, rect.top, rect.width, 1],
+          [rect.left, rect.bottom - 1, rect.width, 1],
+          [rect.left, rect.top, 1, rect.height],
+          [rect.right - 1, rect.top, 1, rect.height]
+        ];
+        edges.forEach(([x, y, width, height]) => {
+          const edge = document.createElement("span");
+          Object.assign(edge.style, {
+            position: "absolute", left: (x - stageRect.left) + "px",
+            top: (y - stageRect.top) + "px", width: width + "px",
+            height: height + "px", background: "#050608", pointerEvents: "none"
+          });
+          borderOverlay.appendChild(edge);
         });
-        borderOverlay.appendChild(frame);
-        drawn++;
+        drawn += 4;
       });
     }
     // 반기 네모 프레임과 표 외곽선은 서로 다른 레이어로 그립니다.
@@ -812,6 +818,58 @@
       });
       borderOverlay.appendChild(perimeterBottom);
       drawn += 2;
+    }
+    // 영업소별 오른쪽·아래 경계를 표 전체 외곽선과 분리해 독립적으로 표시합니다.
+    // 영업소 병합 셀을 기준으로 구간을 구성하므로 특정 이름에 의존하지 않습니다.
+    const sourceSheet = workbook?.getWorksheet(selectedSheet);
+    const calendarTable = renderedTable.querySelector(".inspection-calendar-table");
+    if (sourceSheet && calendarTable) {
+      const officeCol = selectedSheet === "전체" ? 3 : 2;
+      const equipmentCol = selectedSheet === "전체" ? 4 : 3;
+      const renderedRows = [...calendarTable.querySelectorAll("tbody tr[data-source-row]")];
+      const groups = [];
+      let activeGroup = null;
+      renderedRows.forEach(tr => {
+        const row = sourceSheet.getRow(Number(tr.dataset.sourceRow));
+        const officeCell = row.getCell(officeCol);
+        const officeMaster = officeCell?.isMerged && officeCell.master ? officeCell.master : officeCell;
+        const office = cellText(officeMaster).trim();
+        const equipmentCell = row.getCell(equipmentCol);
+        const equipmentMaster = equipmentCell?.isMerged && equipmentCell.master ? equipmentCell.master : equipmentCell;
+        const equipment = cellText(equipmentMaster).trim();
+        if (/이동식축중기|이동식 축중기|기술직무교육|기술 직무 교육/.test(office + " " + equipment)) {
+          activeGroup = null;
+          return;
+        }
+        if (office && (!activeGroup || activeGroup.office !== office)) {
+          activeGroup = {office, rows: []};
+          groups.push(activeGroup);
+        }
+        if (activeGroup) activeGroup.rows.push(tr);
+      });
+      const appendStructuralLine = (x, y, width, height) => {
+        if (!(width > 0 && height > 0)) return;
+        const line = document.createElement("span");
+        Object.assign(line.style, {
+          position: "absolute", left: (x - stageRect.left) + "px",
+          top: (y - stageRect.top) + "px", width: width + "px",
+          height: height + "px", background: "#050608", pointerEvents: "none"
+        });
+        borderOverlay.appendChild(line);
+        drawn++;
+      };
+      groups.forEach(group => {
+        if (!group.rows.length) return;
+        const first = group.rows[0], last = group.rows[group.rows.length - 1];
+        const firstDateCell = first.querySelector("td.inspection-calendar-cell:last-child");
+        const lastDateCell = last.querySelector("td.inspection-calendar-cell:last-child");
+        if (!firstDateCell || !lastDateCell) return;
+        const firstRect = firstDateCell.getBoundingClientRect();
+        const lastRect = lastDateCell.getBoundingClientRect();
+        const tableRect = calendarTable.getBoundingClientRect();
+        appendStructuralLine(firstRect.right - 1, firstRect.top, 1, lastRect.bottom - firstRect.top);
+        appendStructuralLine(tableRect.left, lastRect.bottom - 1, tableRect.width, 1);
+      });
     }
     if (zoomLabel) zoomLabel.textContent =
       Math.round(viewScale * 100) + "% · " + selectedSheet +
@@ -930,6 +988,7 @@
       const hasSchedule=dateColumns.some(({col})=>cellText(row.getCell(col)));
       if(!labelValues.some(Boolean)&&!hasSchedule)continue;
       const tr=document.createElement("tr");
+      tr.dataset.sourceRow = String(r);
       const branchMerge=isAll?merges.find(m=>m.col==="B"&&m.startCol===2&&m.endCol===2&&m.start< m.end&&m.start===r):null;
       for(let i=0;i<labelValues.length;i++){
         const value=labelValues[i];
