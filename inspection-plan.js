@@ -1175,77 +1175,82 @@
     return findings;
   }
   function normalizeBranchHalfYearBorders(wb) {
-    const results = [];
-    const candidateSides = ["top", "bottom", "left"];
     const branchSheets = wb.worksheets.filter(sheet => sheet.name !== "전체");
     const branchDecisions = new Map();
-    const officeToBranch = new Map();
+    const results = [];
+    const sideNames = ["top", "right", "bottom", "left"];
     const mergedMaster = cell => cell && cell.isMerged && cell.master ? cell.master : cell;
-    const equipmentName = (sheet, rowNumber, column) =>
+    const labelText = (sheet, rowNumber, column) =>
       cellText(mergedMaster(sheet.getRow(rowNumber).getCell(column))).trim();
-    const officeName = (sheet, rowNumber, column) =>
-      cellText(mergedMaster(sheet.getRow(rowNumber).getCell(column))).trim();
+    const dateColumns = sheet => {
+      const columns = [];
+      const header = sheet.getRow(5);
+      for (let col = 1; col <= sheet.columnCount; col++) {
+        const day = Number(cellText(header.getCell(col)));
+        if (Number.isInteger(day) && day >= 1 && day <= 31) columns.push(col);
+      }
+      return columns;
+    };
     const hasThickBorder = cell =>
-      candidateSides.some(side => borderWidthPx((cell.border || {})[side]) >= 2);
-    const softenCell = cell => {
+      sideNames.some(side => borderWidthPx(cell?.border?.[side]) >= 2);
+    const softenDateCell = cell => {
       const nextBorder = {...(cell.border || {})};
-      candidateSides.forEach(side => {
+      let changed = false;
+      sideNames.forEach(side => {
         const source = nextBorder[side];
-        if (borderWidthPx(source) >= 2) nextBorder[side] = {...source, style:"thin"};
+        if (borderWidthPx(source) >= 2) {
+          nextBorder[side] = {...source, style:"thin"};
+          changed = true;
+        }
       });
-      cell.border = nextBorder;
+      if (changed) cell.border = nextBorder;
+      return changed;
+    };
+    const rowsWithDates = sheet => {
+      const columns = dateColumns(sheet);
+      const rows = [];
+      for (let rowNumber = 6; rowNumber <= sheet.rowCount; rowNumber++) {
+        const office = labelText(sheet, rowNumber, sheet.name === "전체" ? 3 : 2);
+        const equipment = labelText(sheet, rowNumber, sheet.name === "전체" ? 4 : 3);
+        if (!office || !equipment) continue;
+        rows.push({rowNumber, cells:columns.map(col => sheet.getRow(rowNumber).getCell(col))});
+      }
+      return rows;
     };
 
-    // 먼저 지사 전용 시트에서 설비 유형별 굵은 테두리 셀 수를 독립 집계합니다.
+    // 지사별 시트의 날짜 칸만 집계합니다. 설비명 및 지사/영업소 구분선은 판정 대상이 아닙니다.
     branchSheets.forEach(sheet => {
-      const officeCol = 2, equipmentCol = 3;
-      const byEquipment = new Map();
-      const officeSet = new Set();
-      for (let rowNumber = 6; rowNumber <= sheet.rowCount; rowNumber++) {
-        const office = officeName(sheet, rowNumber, officeCol);
-        const equipment = equipmentName(sheet, rowNumber, equipmentCol);
-        if (office) officeSet.add(office);
-        if (!office || !equipment) continue;
-        const cell = mergedMaster(sheet.getRow(rowNumber).getCell(equipmentCol));
-        if (!byEquipment.has(equipment)) byEquipment.set(equipment, new Map());
-        byEquipment.get(equipment).set(cell.address, cell);
+      const rows = rowsWithDates(sheet);
+      const dateCells = new Map();
+      rows.forEach(row => row.cells.forEach(cell => dateCells.set(cell.address, cell)));
+      const thickCells = [...dateCells.values()].filter(hasThickBorder);
+      const keep = thickCells.length >= 3;
+      let softened = 0;
+      if (!keep) {
+        thickCells.forEach(cell => { if (softenDateCell(cell)) softened++; });
       }
-      officeSet.forEach(office => officeToBranch.set(office, sheet.name));
-      const decisions = new Map();
-      byEquipment.forEach((cells, equipment) => {
-        const thickCells = [...cells.values()].filter(hasThickBorder);
-        const keep = thickCells.length >= 3;
-        if (!keep) thickCells.forEach(softenCell);
-        decisions.set(equipment, {thickBorderCells:thickCells.length, keep});
-        results.push({
-          sheet:sheet.name, equipment, thickBorderCells:thickCells.length,
-          decision:keep ? "반기 테두리 유지" : "굵은 테두리 일반선으로 조정"
-        });
+      const branchKey = sheet.name.replace(/\(\d+\)$/, "").trim();
+      branchDecisions.set(branchKey, {keep, thickBorderCells:thickCells.length});
+      results.push({
+        sheet:sheet.name,
+        thickBorderCells:thickCells.length,
+        decision:keep ? "반기 테두리 유지" : "3건 미만 · 날짜 칸 굵은 테두리 일반선으로 조정",
+        softenedBranchCells:softened,
+        softenedAllCells:0
       });
-      branchDecisions.set(sheet.name, decisions);
     });
 
-    // 전체 시트는 영업소명을 통해 해당 지사 판정을 찾아 동일한 결과를 반영합니다.
+    // 전체 시트에도 해당 지사의 판정을 그대로 적용해 시트 간 표시를 일치시킵니다.
     const allSheet = wb.worksheets.find(sheet => sheet.name === "전체");
     if (allSheet) {
-      const byTarget = new Map();
-      for (let rowNumber = 6; rowNumber <= allSheet.rowCount; rowNumber++) {
-        const office = officeName(allSheet, rowNumber, 3);
-        const equipment = equipmentName(allSheet, rowNumber, 4);
-        if (!office || !equipment) continue;
-        const branchName = officeToBranch.get(office);
-        const decision = branchName && branchDecisions.get(branchName)?.get(equipment);
-        if (!decision) continue;
-        const cell = mergedMaster(allSheet.getRow(rowNumber).getCell(4));
-        const key = cell.address;
-        if (!byTarget.has(key)) byTarget.set(key, {cell, decision, branchName, office, equipment});
-      }
-      byTarget.forEach(({cell, decision, branchName, office, equipment}) => {
-        if (!decision.keep) softenCell(cell);
-        results.push({
-          sheet:"전체", office, equipment, sourceBranch:branchName,
-          thickBorderCells:decision.thickBorderCells,
-          decision:decision.keep ? "반기 테두리 유지" : "굵은 테두리 일반선으로 조정"
+      const rows = rowsWithDates(allSheet);
+      rows.forEach(({rowNumber, cells}) => {
+        const branch = labelText(allSheet, rowNumber, 2).replace(/\(\d+\)$/, "").trim();
+        const decision = branchDecisions.get(branch);
+        if (!decision || decision.keep) return;
+        const result = results.find(item => item.sheet.replace(/\(\d+\)$/, "").trim() === branch);
+        cells.forEach(cell => {
+          if (softenDateCell(cell) && result) result.softenedAllCells++;
         });
       });
     }
@@ -1253,41 +1258,31 @@
   }
   function showWorkbook(wb, name) {
     workbook=wb; currentWorkbook=wb; workbookName=name; selectedSheet=wb.worksheets[0]?.name || "";
-    // 먼저 현재 엑셀의 원본 테두리를 진단하고, 근거가 검증되지 않은 자동 보정은 실행하지 않습니다.
+    // 원본 진단을 기록한 뒤, 현재 표시용 워크북의 날짜 칸에만 지사별 반기 기준을 적용합니다.
     const borderFindings = diagnoseWorkbookBorders(wb);
+    const halfYearBorderResults = normalizeBranchHalfYearBorders(wb);
     window.inspectionPlanBorderDiagnosis = borderFindings;
-    window.inspectionPlanHalfYearBorderResults = [];
-    const halfYearBorderResults = [];
+    window.inspectionPlanHalfYearBorderResults = halfYearBorderResults;
     console.info("[점검계획표 테두리 진단] 보정 전 원본", borderFindings);
+    console.info("[점검계획표 반기 테두리 판정] 지사별 날짜 칸", halfYearBorderResults);
+    const diagnosisTitle = diagnosisPanel.querySelector(".inspection-border-diagnosis-title");
     const diagnosisSummary = diagnosisPanel.querySelector(".inspection-border-diagnosis-summary");
     const diagnosisList = diagnosisPanel.querySelector(".inspection-border-diagnosis-list");
-    const dateFindings = borderFindings.filter(item => item.category === "날짜 칸").length;
-    const structuralFindings = borderFindings.filter(item => item.category === "구조 일치 비교").length;
-    const labelFindings = borderFindings.length - dateFindings - structuralFindings;
-    diagnosisSummary.textContent = "원본 기준 · 동일 영업소 설비명 " + labelFindings + "건 · 영업소/설비/행위치/병합구조 비교 " + structuralFindings + "건 · 날짜 칸 " + dateFindings + "건. 원본 테두리는 보존하며 판정 근거가 검증되기 전까지 자동 보정하지 않습니다.";
+    diagnosisTitle.textContent = "지사별 반기 테두리 자동 판정";
+    const totalThick = halfYearBorderResults.reduce((sum, item) => sum + item.thickBorderCells, 0);
+    const totalSoftened = halfYearBorderResults.reduce((sum, item) => sum + item.softenedBranchCells + item.softenedAllCells, 0);
+    diagnosisSummary.textContent = "각 지사 시트의 날짜 칸만 집계 · 3건 이상은 반기 테두리 유지 · 3건 미만은 날짜 칸의 굵은 테두리만 일반선으로 조정 · 설비명/구분선은 보존합니다. 굵은 날짜 칸 " + totalThick + "건 · 일반선 조정 " + totalSoftened + "건";
     diagnosisList.replaceChildren();
-    if (!borderFindings.length) {
-      const empty = document.createElement("div");
-      empty.className = "inspection-border-diagnosis-empty";
-      empty.textContent = "현재 비교 범위에서 시트 간 차이가 발견되지 않았습니다.";
-      diagnosisList.appendChild(empty);
-    } else {
-      borderFindings.slice(0, 30).forEach(finding => {
-        const item = document.createElement("div");
-        item.className = "inspection-border-diagnosis-item";
-        const label = document.createElement("strong");
-        label.textContent = (finding.category || "설비명 셀") + " · " + finding.item + " · " + ({top:"위",right:"오른쪽",bottom:"아래",left:"왼쪽"}[finding.side] || finding.side);
-        const detail = document.createElement("div");
-        detail.textContent = finding.observations.map(o => o.sheet + "!" + o.cell + "=" + o.width + "단계" + (o.position ? "(" + o.position + ")" : "")).join(" / ");
-        item.append(label, detail);
-        diagnosisList.appendChild(item);
-      });
-      if (borderFindings.length > 30) {
-        const more = document.createElement("div");
-        more.textContent = "외 " + (borderFindings.length - 30) + "건";
-        diagnosisList.appendChild(more);
-      }
-    }
+    halfYearBorderResults.forEach(result => {
+      const item = document.createElement("div");
+      item.className = "inspection-border-diagnosis-item";
+      const label = document.createElement("strong");
+      label.textContent = result.sheet.replace(/\(\d+\)$/, "") + " · 굵은 날짜 칸 " + result.thickBorderCells + "건 · " + result.decision;
+      const detail = document.createElement("div");
+      detail.textContent = "지사 시트 조정 " + result.softenedBranchCells + "칸 · 전체 시트 동기화 " + result.softenedAllCells + "칸";
+      item.append(label, detail);
+      diagnosisList.appendChild(item);
+    });
     historyView=false; selectedCell=null;
     historyButton.textContent="변경이력 보기";
     tabs.replaceChildren();
