@@ -786,8 +786,9 @@
     // 반기 네모 프레임과 표 외곽선은 서로 다른 레이어로 그립니다.
     // 모서리 셀이 반기 셀이더라도 마지막 열의 오른쪽 선과 마지막 행의 아래쪽 선이
     // 반기 프레임에 가려지거나 셀 테두리 정규화에 영향을 받지 않도록 표 둘레에 직접 표시합니다.
-    const tableRect = renderedTable.getBoundingClientRect();
-    if (tableRect.width > 0 && tableRect.height > 0) {
+    const perimeterTable = renderedTable.querySelector(".inspection-calendar-table");
+    const tableRect = perimeterTable?.getBoundingClientRect();
+    if (tableRect && tableRect.width > 0 && tableRect.height > 0) {
       const perimeterRight = document.createElement("span");
       Object.assign(perimeterRight.style, {
         position: "absolute",
