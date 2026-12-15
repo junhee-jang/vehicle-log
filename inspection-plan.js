@@ -937,7 +937,7 @@
         td.dataset.sheetName=name;
         const value=cellText(row.getCell(col));
         const kind=value ? scheduleKind(value) : "monthly";
-        if (kind === "half") td.classList.add("inspection-halfyear-cell");
+        if (window.inspectionPlanHalfYearCellKeys?.has(name + "|" + r + "|" + col)) td.classList.add("inspection-halfyear-cell");
         if (kind === "deviation") td.classList.add("inspection-deviation-cell");
         // 원본 엑셀의 테두리는 일부 면만 지정된 경우도 포함해 그대로 보존합니다.
         // 고립된 3면 테두리도 통째로 숨기지 않아 회인 셀의 원본 선이 사라지지 않게 합니다.
@@ -1175,107 +1175,144 @@
     return findings;
   }
   function normalizeBranchHalfYearBorders(wb) {
-    const branchSheets = wb.worksheets.filter(sheet => sheet.name !== "전체");
-    const results = [];
     const sideNames = ["top", "right", "bottom", "left"];
-    const mergedMaster = cell => cell && cell.isMerged && cell.master ? cell.master : cell;
-    const labelText = (sheet, rowNumber, column) =>
-      cellText(mergedMaster(sheet.getRow(rowNumber).getCell(column))).trim();
-    const dateColumns = sheet => {
-      const columns = [];
+    const branches = wb.worksheets.filter(sheet => sheet.name !== "전체");
+    const allSheet = wb.worksheets.find(sheet => sheet.name === "전체");
+    const halfYearKeys = new Set();
+    const results = [];
+    const readDateColumns = sheet => {
       const header = sheet.getRow(5);
+      const columns = [];
       for (let col = 1; col <= sheet.columnCount; col++) {
-        const day = Number(cellText(header.getCell(col)));
-        if (Number.isInteger(day) && day >= 1 && day <= 31) columns.push({col, day});
+        const raw = cellText(header.getCell(col)).trim();
+        if (!/^\\d{1,2}$/.test(raw)) continue;
+        const day = Number(raw);
+        if (day >= 1 && day <= 31) columns.push({col, day});
       }
       return columns;
     };
-    const thickSideCount = cell =>
-      sideNames.filter(side => borderWidthPx(cell?.border?.[side]) >= 2).length;
-    const softenDateCell = cell => {
-      const nextBorder = {...(cell.border || {})};
-      let changed = false;
-      sideNames.forEach(side => {
-        const source = nextBorder[side];
-        if (borderWidthPx(source) >= 2) {
-          nextBorder[side] = {...source, style:"thin"};
-          changed = true;
+    const mergedValue = cell => cell && cell.isMerged && cell.master ? cell.master : cell;
+    const label = (sheet, row, col) => cellText(mergedValue(sheet.getRow(row).getCell(col))).trim();
+    const widthStyle = width => width >= 3 ? "thick" : width >= 2 ? "medium" : "thin";
+    const modeWidth = values => {
+      const counts = new Map();
+      values.filter(value => value > 0).forEach(value => counts.set(value, (counts.get(value) || 0) + 1));
+      let bestWidth = 1, bestCount = -1;
+      counts.forEach((count, width) => {
+        if (count > bestCount || (count === bestCount && width < bestWidth)) {
+          bestWidth = width; bestCount = count;
         }
       });
-      if (changed) cell.border = nextBorder;
-      return changed;
+      return bestWidth;
     };
-    const groupKey = (office, equipment) => office + "\u001f" + equipment;
-    const cellKey = (office, equipment, day) => groupKey(office, equipment) + "\u001f" + day;
-    const allSheet = wb.worksheets.find(sheet => sheet.name === "전체");
-    const allRowsByKey = new Map();
-    if (allSheet) {
-      const allDates = dateColumns(allSheet);
-      for (let rowNumber = 6; rowNumber <= allSheet.rowCount; rowNumber++) {
-        const office = labelText(allSheet, rowNumber, 3);
-        const equipment = labelText(allSheet, rowNumber, 4);
+    const normalizeDateGrid = sheet => {
+      const dateCols = readDateColumns(sheet);
+      const rows = [];
+      const horizontal = [], vertical = [];
+      for (let row = 6; row <= sheet.rowCount; row++) {
+        const office = label(sheet, row, sheet.name === "전체" ? 3 : 2);
+        const equipment = label(sheet, row, sheet.name === "전체" ? 4 : 3);
         if (!office || !equipment) continue;
-        allDates.forEach(({col,day}) => {
-          const cell = allSheet.getRow(rowNumber).getCell(col);
-          const key = cellKey(office, equipment, day);
-          if (!allRowsByKey.has(key)) allRowsByKey.set(key, []);
-          allRowsByKey.get(key).push(cell);
-        });
+        for (const {col,day} of dateCols) {
+          const cell = sheet.getRow(row).getCell(col);
+          const border = cell.border || {};
+          const widths = {
+            top:borderWidthPx(border.top), bottom:borderWidthPx(border.bottom),
+            left:borderWidthPx(border.left), right:borderWidthPx(border.right)
+          };
+          horizontal.push(widths.top, widths.bottom);
+          vertical.push(widths.left, widths.right);
+          rows.push({row, col, day, office, equipment, cell, widths});
+        }
       }
+      const horizontalBase = modeWidth(horizontal);
+      const verticalBase = modeWidth(vertical);
+      return {rows, horizontalBase, verticalBase, dateCols};
+    };
+
+    // 먼저 원본 날짜 칸의 방향별 기본 굵기를 계산하고, 기본선보다 두 방향 모두 강한 칸만 반기 후보로 봅니다.
+    const branchData = branches.map(sheet => ({sheet, ...normalizeDateGrid(sheet)}));
+    const allData = allSheet ? normalizeDateGrid(allSheet) : null;
+    const allRowsByKey = new Map();
+    if (allData) {
+      allData.rows.forEach(item => {
+        const key = item.office + "\\u001f" + item.equipment + "\\u001f" + item.day;
+        if (!allRowsByKey.has(key)) allRowsByKey.set(key, []);
+        allRowsByKey.get(key).push(item);
+      });
     }
 
-    // 독립 프레임(날짜 칸 자체의 굵은 면 3개 이상)만 반기 후보로 집계합니다.
-    // 단순 행·열 구분선은 후보에서 제외해 다른 날짜 칸의 선까지 반기 판정에 섞이지 않게 합니다.
-    branchSheets.forEach(sheet => {
-      const dateCols = dateColumns(sheet);
-      const groups = new Map();
-      for (let rowNumber = 6; rowNumber <= sheet.rowCount; rowNumber++) {
-        const office = labelText(sheet, rowNumber, 2);
-        const equipment = labelText(sheet, rowNumber, 3);
-        if (!office || !equipment) continue;
-        dateCols.forEach(({col,day}) => {
-          const cell = sheet.getRow(rowNumber).getCell(col);
-          if (thickSideCount(cell) < 3) return;
-          const key = groupKey(office, equipment);
-          if (!groups.has(key)) groups.set(key, []);
-          groups.get(key).push({cell, office, equipment, day});
-        });
-      }
+    branchData.forEach(data => {
+      const {sheet, rows, horizontalBase, verticalBase} = data;
+      const equipmentGroups = new Map();
+      rows.forEach(item => {
+        const w = item.widths;
+        const hasExtraHorizontal = Math.max(w.top, w.bottom) > horizontalBase;
+        const hasExtraVertical = Math.max(w.left, w.right) > verticalBase;
+        if (!hasExtraHorizontal || !hasExtraVertical) return;
+        if (!equipmentGroups.has(item.equipment)) equipmentGroups.set(item.equipment, []);
+        equipmentGroups.get(item.equipment).push(item);
+      });
 
       let candidateCells = 0;
-      let retainedGroups = 0;
-      let softenedBranchCells = 0;
-      let softenedAllCells = 0;
-      const softenedKeys = new Set();
-
-      groups.forEach((cells, key) => {
+      let retainedCells = 0;
+      let softenedCells = 0;
+      const accepted = new Set();
+      equipmentGroups.forEach((cells, equipment) => {
         candidateCells += cells.length;
-        if (cells.length >= 3) {
-          retainedGroups++;
-          return;
-        }
+        if (cells.length < 3) return;
         cells.forEach(item => {
-          softenedKeys.add(cellKey(item.office, item.equipment, item.day));
-          if (softenDateCell(item.cell)) softenedBranchCells++;
+          const key = item.office + "\\u001f" + item.equipment + "\\u001f" + item.day;
+          accepted.add(key);
+          halfYearKeys.add(sheet.name + "|" + item.row + "|" + item.col);
+          retainedCells++;
         });
       });
 
-      if (allSheet) {
-        softenedKeys.forEach(key => {
-          (allRowsByKey.get(key) || []).forEach(cell => {
-            if (softenDateCell(cell)) softenedAllCells++;
-          });
+      // 반기 후보 여부와 관계없이 날짜 격자는 방향별 기본 굵기로 다시 그립니다.
+      rows.forEach(item => {
+        const next = {...(item.cell.border || {})};
+        [["top", horizontalBase], ["bottom", horizontalBase],
+         ["left", verticalBase], ["right", verticalBase]].forEach(([side,width]) => {
+          const old = next[side] || {};
+          next[side] = {...old, style:widthStyle(width)};
         });
-      }
+        if (sideNames.some(side => borderWidthPx(item.cell.border?.[side]) !== borderWidthPx(next[side]))) softenedCells++;
+        item.cell.border = next;
+
+        if (allData) {
+          const key = item.office + "\\u001f" + item.equipment + "\\u001f" + item.day;
+          if (accepted.has(key)) {
+            (allRowsByKey.get(key) || []).forEach(allItem => {
+              halfYearKeys.add("전체|" + allItem.row + "|" + allItem.col);
+            });
+          }
+        }
+      });
+
       results.push({
         sheet:sheet.name,
-        thickBorderCells:candidateCells,
-        retainedGroups,
-        decision:candidateCells ? "영업소·설비별 독립 프레임 판정 완료" : "독립 프레임 없음 · 구분선 보존",
-        softenedBranchCells,
-        softenedAllCells
+        horizontalBase,
+        verticalBase,
+        candidateCells,
+        retainedCells,
+        softenedCells,
+        decision:retainedCells ? "설비별 반기 판정 · 네모 표시" : "반기 미분류 · 원본 날짜 테두리 무시"
       });
     });
+
+    // 전체 시트도 지사별 판정 결과에 맞춰 날짜 격자만 동일한 방향별 기준으로 정리합니다.
+    if (allData) {
+      allData.rows.forEach(item => {
+        const next = {...(item.cell.border || {})};
+        [["top", allData.horizontalBase], ["bottom", allData.horizontalBase],
+         ["left", allData.verticalBase], ["right", allData.verticalBase]].forEach(([side,width]) => {
+          next[side] = {...(next[side] || {}), style:widthStyle(width)};
+        });
+        item.cell.border = next;
+      });
+    }
+    window.inspectionPlanHalfYearCellKeys = halfYearKeys;
     return results;
   }
   function showWorkbook(wb, name) {
@@ -1290,10 +1327,10 @@
     const diagnosisTitle = diagnosisPanel.querySelector(".inspection-border-diagnosis-title");
     const diagnosisSummary = diagnosisPanel.querySelector(".inspection-border-diagnosis-summary");
     const diagnosisList = diagnosisPanel.querySelector(".inspection-border-diagnosis-list");
-    diagnosisTitle.textContent = "영업소·설비별 반기 테두리 판정";
+    diagnosisTitle.textContent = "가로·세로 기준선 및 반기 네모 판정";
     const totalThick = halfYearBorderResults.reduce((sum, item) => sum + item.thickBorderCells, 0);
     const totalSoftened = halfYearBorderResults.reduce((sum, item) => sum + item.softenedBranchCells + item.softenedAllCells, 0);
-    diagnosisSummary.textContent = "각 지사에서 영업소·설비별 독립 프레임(굵은 면 3개 이상)을 집계 · 같은 조합에서 3칸 이상이면 반기 테두리 유지 · 1~2칸이면 해당 프레임만 일반선으로 조정 · 단순 구분선은 보존합니다. 후보 " + totalThick + "칸 · 조정 " + totalSoftened + "건";
+    diagnosisSummary.textContent = "원본 날짜 칸에서 가로·세로 기본 굵기를 각각 계산해 격자를 통일합니다. 기본선보다 가로·세로 양방향이 모두 굵은 칸을 후보로 검색하고, 같은 지사 내 같은 설비에서 3칸 이상이면 해당 날짜에 네모를 생성합니다. 반기 미분류 지사는 원본 날짜 테두리를 무시합니다.";
     diagnosisList.replaceChildren();
     halfYearBorderResults.forEach(result => {
       const item = document.createElement("div");
@@ -1301,7 +1338,7 @@
       const label = document.createElement("strong");
       label.textContent = result.sheet.replace(/\(\d+\)$/, "") + " · 독립 프레임 " + result.thickBorderCells + "칸 · " + result.decision;
       const detail = document.createElement("div");
-      detail.textContent = "유지 그룹 " + result.retainedGroups + "개 · 지사 시트 조정 " + result.softenedBranchCells + "칸 · 전체 시트 동기화 " + result.softenedAllCells + "칸";
+      detail.textContent = "가로 기준 " + result.horizontalBase + " · 세로 기준 " + result.verticalBase + " · 네모 생성 " + result.retainedCells + "칸 · 날짜 격자 정리 " + result.softenedCells + "칸";
       item.append(label, detail);
       diagnosisList.appendChild(item);
     });
@@ -1326,7 +1363,7 @@
     const halfYearSummary = halfYearBorderResults.map(item =>
       item.sheet.replace(/\(\d+\)$/, "") + " " + item.thickBorderCells + "건 " + item.decision
     ).join(" · ");
-    setStatus(name + " 불러오기 완료 · 원본 테두리 보존 · 자동 보정 보류 · 비교 후보 " + borderFindings.length + "건");
+    setStatus(name + " 불러오기 완료 · 가로·세로 격자 기준 적용 · 반기 네모 " + halfYearBorderResults.reduce((sum,item)=>sum+item.retainedCells,0) + "칸 · 원본 비교 " + borderFindings.length + "건");
   }
   monthInput.addEventListener("change",()=>loadSavedMonth(monthInput.value));
   historyButton.addEventListener("click",()=>{
