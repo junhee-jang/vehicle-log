@@ -705,6 +705,20 @@
     const squareSample = squareMarks[0] ? "U+" + squareMarks[0].codePointAt(0).toString(16).toUpperCase().padStart(4,"0") : "-";
     const halfYearCells = [...renderedTable.querySelectorAll("td.inspection-halfyear-cell")];
     const lowZoom = viewScale < 0.6;
+    // 반기 네모 아래변은 현재 셀의 bottom과 다음 행의 top 중 더 굵은 쪽을 사용합니다.
+    // 지사 구분선이 반기 셀 경계와 겹칠 때 1px 프레임이 굵은 선을 덮지 않게 합니다.
+    const halfYearBottomWidth = cell => {
+      const row = Number(cell.dataset.sourceRow);
+      const col = Number(cell.dataset.sourceCol);
+      const nextRowCell = renderedTable.querySelector(
+        'td[data-source-row="' + (row + 1) + '"][data-source-col="' + col + '"]'
+      );
+      return Math.max(
+        1,
+        Number(cell.dataset.inspectionBaseBorderBottomWidth) || 0,
+        Number(nextRowCell?.dataset.inspectionBaseBorderTopWidth) || 0
+      );
+    };
     let drawn = 0;
     let thickLines = 0;
     if (lowZoom) {
@@ -775,7 +789,7 @@
           height: rect.height + "px",
           boxSizing: "border-box",
           borderTop: "1px solid #050608",
-          borderBottom: "1px solid #050608",
+          borderBottom: halfYearBottomWidth(cell) + "px solid #050608",
           borderLeft: "1px solid #050608",
           borderRight: isLastDateColumn ? "0" : "1px solid #050608",
           pointerEvents: "none"
@@ -798,7 +812,7 @@
           height: rect.height + "px",
           boxSizing: "border-box",
           borderTop: "1px solid #050608",
-          borderBottom: "1px solid #050608",
+          borderBottom: halfYearBottomWidth(cell) + "px solid #050608",
           borderLeft: "1px solid #050608",
           borderRight: isLastDateColumn ? "0" : "1px solid #050608",
           pointerEvents: "none"
