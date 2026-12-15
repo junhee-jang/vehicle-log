@@ -1289,10 +1289,11 @@
         const next = {...(item.cell.border || {})};
         const keep = separatorEdges.get(item.row) || {};
         if (!branchIsHalfYear) {
-          // 지사 반기 미분류 시 날짜 내부의 굵은 선은 모두 제거합니다.
-          // 표의 바깥 왼쪽/오른쪽 외곽선만 원본 두께를 유지합니다.
-          next.top = {...(next.top || {}), style: "thin"};
-          next.bottom = {...(next.bottom || {}), style: "thin"};
+          // 반기가 아닌 지사는 날짜 셀에 남은 개별 굵은 테두리(ㄷ자 등)를 반기 표시로 인정하지 않습니다.
+          // 다만 여러 날짜 칸에 걸쳐 확인된 정상적인 가로 구분선은 구조선으로 보존합니다.
+          if (!keep.top) next.top = {...(next.top || {}), style: "thin"};
+          if (!keep.bottom) next.bottom = {...(next.bottom || {}), style: "thin"};
+          // 날짜 영역의 좌우 외곽선만 남기고 내부 세로 굵은 선은 기본 격자로 되돌립니다.
           if (item.col !== firstDateCol) next.left = {...(next.left || {}), style: "thin"};
           if (item.col !== lastDateCol) next.right = {...(next.right || {}), style: "thin"};
         } else {
@@ -1319,7 +1320,7 @@
       results.push({
         sheet: sheet.name, horizontalBase, verticalBase, candidateCells,
         retainedCells, softenedCells, branchIsHalfYear,
-        decision: branchIsHalfYear ? "반기 지사 · 일정 입력칸만 네모 표시" : "반기 아님 · 날짜 내부 굵은선 제거(양끝 외곽선 유지)"
+        decision: branchIsHalfYear ? "반기 지사 · 일정 입력칸만 네모 표시" : "반기 아님 · 잘못된 굵은선 제거(외곽선·정상 구분선 유지)"
       });
     });
 
@@ -1352,7 +1353,7 @@
     const diagnosisSummary = diagnosisPanel.querySelector(".inspection-border-diagnosis-summary");
     const diagnosisList = diagnosisPanel.querySelector(".inspection-border-diagnosis-list");
     diagnosisTitle.textContent = "가로·세로 기준선 및 반기 네모 판정";
-    diagnosisSummary.textContent = "원본 날짜 칸에서 가로·세로 기본 굵기를 각각 계산해 격자를 통일합니다. 기본선보다 네 방향 테두리가 모두 굵은 완전한 네모 칸만 후보로 검색하고, 같은 지사 내 같은 설비에서 3칸 이상이면 해당 날짜에 네모를 생성합니다. 반기 미분류 지사는 원본 날짜 테두리를 무시합니다.";
+    diagnosisSummary.textContent = "원본 날짜 칸에서 가로·세로 기본 굵기를 각각 계산해 격자를 통일합니다. 기본선보다 네 방향 테두리가 모두 굵은 완전한 네모 칸만 후보로 검색하고, 같은 지사 내 같은 설비에서 3칸 이상이면 해당 날짜에 네모를 생성합니다. 반기 미분류 지사는 개별 날짜 셀의 잘못된 굵은 테두리를 무시하되, 여러 날짜 칸에 걸쳐 확인된 정상 가로 구분선과 날짜 영역 좌우 외곽선은 보존합니다.";
     diagnosisList.replaceChildren();
     halfYearBorderResults.forEach(result => {
       const item = document.createElement("div");
