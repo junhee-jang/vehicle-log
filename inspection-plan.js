@@ -1049,12 +1049,11 @@
     const rowPosition = (row, range) => {
       const span = range.endRow - range.startRow + 1;
       if (span <= 1) return "단일행";
-      if (row === range.startRow) return "첫행";
-      if (row === range.endRow) return "마지막행";
-      return "중간행";
+      return "제" + (row - range.startRow + 1) + "행/" + span + "행";
     };
     const blockPosition = (range, officeRange) => {
       const span = range.endRow - range.startRow + 1;
+      if (range.startRow === officeRange.startRow && range.endRow === officeRange.endRow) return "전체구간";
       if (span <= 1 && officeRange.endRow - officeRange.startRow + 1 <= 1) return "단일행";
       if (range.startRow === officeRange.startRow) return "첫행";
       if (range.endRow === officeRange.endRow) return "마지막행";
