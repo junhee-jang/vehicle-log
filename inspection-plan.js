@@ -1236,7 +1236,7 @@
     if(lastSheetButton) lastSheetButton.onclick=()=>renderSheet(sheetNames()[sheetNames().length-1]);
     if(selectedSheet) renderSheet(selectedSheet);
     const halfYearSummary = halfYearBorderResults.map(item =>
-      item.sheet.replace(/\\(\\d+\\)$/, "") + " " + item.thickBorderCells + "건 " + item.decision
+      item.sheet.replace(/\(\d+\)$/, "") + " " + item.thickBorderCells + "건 " + item.decision
     ).join(" · ");
     setStatus(name + " 불러오기 완료 · 지사별 반기 판정: " + (halfYearSummary || "대상 시트 없음") + " · 비교 후보 " + borderFindings.length + "건");
   }
