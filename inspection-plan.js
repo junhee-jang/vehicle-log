@@ -1328,15 +1328,13 @@
     const diagnosisSummary = diagnosisPanel.querySelector(".inspection-border-diagnosis-summary");
     const diagnosisList = diagnosisPanel.querySelector(".inspection-border-diagnosis-list");
     diagnosisTitle.textContent = "가로·세로 기준선 및 반기 네모 판정";
-    const totalThick = halfYearBorderResults.reduce((sum, item) => sum + item.thickBorderCells, 0);
-    const totalSoftened = halfYearBorderResults.reduce((sum, item) => sum + item.softenedBranchCells + item.softenedAllCells, 0);
     diagnosisSummary.textContent = "원본 날짜 칸에서 가로·세로 기본 굵기를 각각 계산해 격자를 통일합니다. 기본선보다 가로·세로 양방향이 모두 굵은 칸을 후보로 검색하고, 같은 지사 내 같은 설비에서 3칸 이상이면 해당 날짜에 네모를 생성합니다. 반기 미분류 지사는 원본 날짜 테두리를 무시합니다.";
     diagnosisList.replaceChildren();
     halfYearBorderResults.forEach(result => {
       const item = document.createElement("div");
       item.className = "inspection-border-diagnosis-item";
       const label = document.createElement("strong");
-      label.textContent = result.sheet.replace(/\(\d+\)$/, "") + " · 독립 프레임 " + result.thickBorderCells + "칸 · " + result.decision;
+      label.textContent = result.sheet.replace(/\(\d+\)$/, "") + " · 반기 후보 " + result.candidateCells + "칸 · " + result.decision;
       const detail = document.createElement("div");
       detail.textContent = "가로 기준 " + result.horizontalBase + " · 세로 기준 " + result.verticalBase + " · 네모 생성 " + result.retainedCells + "칸 · 날짜 격자 정리 " + result.softenedCells + "칸";
       item.append(label, detail);
@@ -1361,7 +1359,7 @@
     if(lastSheetButton) lastSheetButton.onclick=()=>renderSheet(sheetNames()[sheetNames().length-1]);
     if(selectedSheet) renderSheet(selectedSheet);
     const halfYearSummary = halfYearBorderResults.map(item =>
-      item.sheet.replace(/\(\d+\)$/, "") + " " + item.thickBorderCells + "건 " + item.decision
+      item.sheet.replace(/\(\d+\)$/, "") + " " + item.candidateCells + "칸 " + item.decision
     ).join(" · ");
     setStatus(name + " 불러오기 완료 · 가로·세로 격자 기준 적용 · 반기 네모 " + halfYearBorderResults.reduce((sum,item)=>sum+item.retainedCells,0) + "칸 · 원본 비교 " + borderFindings.length + "건");
   }
