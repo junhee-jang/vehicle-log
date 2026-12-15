@@ -699,6 +699,7 @@
     const tableTop = tableRect ? tableRect.top - stageRect.top : 0;
     const tableBottom = tableRect ? tableRect.bottom - stageRect.top : Infinity;
     const allDateCells = [...renderedTable.querySelectorAll("td.inspection-calendar-cell")];
+    const maxRenderedDay = allDateCells.reduce((max, cell) => Math.max(max, Number(cell.dataset.day) || 0), 0);
     const textCandidates = allDateCells.filter(cell => /□|반기/.test(cell.textContent || ""));
     const squareMarks = allDateCells.flatMap(cell => Array.from(cell.textContent || "").filter(char => /[□▢▣■◻◽◾▪▫☐☑☒ㅁ]/u.test(char)));
     const squareSample = squareMarks[0] ? "U+" + squareMarks[0].codePointAt(0).toString(16).toUpperCase().padStart(4,"0") : "-";
@@ -760,10 +761,11 @@
           drawn++;
         });
       });
-      // 반기점검 셀은 원본 굵은선의 모양과 관계없이 사각형으로 한 번 더 명확히 표시합니다.
+      // 반기 네모의 오른쪽 변이 월말(마지막 날짜 열)과 겹치면 외곽선이 전담합니다.
       halfYearCells.forEach(cell => {
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
+        const isLastDateColumn = Number(cell.dataset.day) === maxRenderedDay;
         const frame = document.createElement("span");
         Object.assign(frame.style, {
           position: "absolute",
@@ -772,16 +774,21 @@
           width: rect.width + "px",
           height: rect.height + "px",
           boxSizing: "border-box",
-          border: "1px solid #050608",
+          borderTop: "1px solid #050608",
+          borderBottom: "1px solid #050608",
+          borderLeft: "1px solid #050608",
+          borderRight: isLastDateColumn ? "0" : "1px solid #050608",
           pointerEvents: "none"
         });
         borderOverlay.appendChild(frame);
         drawn++;
       });
     } else {
+      // 반기 네모의 오른쪽 변이 월말(마지막 날짜 열)과 겹치면 외곽선이 전담합니다.
       halfYearCells.forEach(cell => {
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
+        const isLastDateColumn = Number(cell.dataset.day) === maxRenderedDay;
         const frame = document.createElement("span");
         Object.assign(frame.style, {
           position: "absolute",
@@ -790,7 +797,10 @@
           width: rect.width + "px",
           height: rect.height + "px",
           boxSizing: "border-box",
-          border: "1px solid #050608",
+          borderTop: "1px solid #050608",
+          borderBottom: "1px solid #050608",
+          borderLeft: "1px solid #050608",
+          borderRight: isLastDateColumn ? "0" : "1px solid #050608",
           pointerEvents: "none"
         });
         borderOverlay.appendChild(frame);
@@ -1379,7 +1389,9 @@
           // 다만 여러 날짜 칸에 걸쳐 확인된 정상적인 가로 구분선은 구조선으로 보존합니다.
           if (keep.top) next.top = {...(next.top || {}), style: widthStyle(keep.topWidth)};
           else next.top = {...(next.top || {}), style: "thin"};
-          if (keep.bottom) next.bottom = {...(next.bottom || {}), style: widthStyle(keep.bottomWidth)};
+          // 반복된 날짜영역 구분선은 유지하되, 월말 날짜 한 칸에만 남은 고립선은 제거합니다.
+          if (keep.bottom && item.col === lastDateCol) next.bottom = {...(next.bottom || {}), style: "thin"};
+          else if (keep.bottom) next.bottom = {...(next.bottom || {}), style: widthStyle(keep.bottomWidth)};
           else next.bottom = {...(next.bottom || {}), style: "thin"};
           // 날짜 영역의 좌우 외곽선만 남기고 내부 세로 굵은 선은 기본 격자로 되돌립니다.
           if (item.col !== firstDateCol) next.left = {...(next.left || {}), style: "thin"};
@@ -1448,7 +1460,7 @@
       const equipmentCol = sheet.name === "전체" ? 4 : 3;
       const boundaryWidth = Math.max(2, sharedOuterRightWidth);
       const merges = (sheet.model.merges || []).map(ref => {
-        const match = String(ref).match(/([A-Z]+)(\\d+):([A-Z]+)(\\d+)/);
+        const match = String(ref).match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);
         return match ? {
           startRow:Number(match[2]), endRow:Number(match[4]),
           startCol:lettersToNumber(match[1]), endCol:lettersToNumber(match[3])
