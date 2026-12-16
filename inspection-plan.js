@@ -196,6 +196,8 @@
       historyRecords=history||[];
       const latest=historyRecords.filter(x=>!x.is_undone).sort((a,b)=>Number(b.action_index)-Number(a.action_index))[0];
       pendingCells=Array.isArray(latest?.pending_after)?latest.pending_after:[];
+      const movedTargetsOnLoad=movedTargetCellKeys();
+      pendingCells=pendingCells.filter(item=>!movedTargetsOnLoad.has(cellKey(item)));
       originalWorkbook=originalWb;
       showWorkbook(editedWb,record.file_name,{classificationWorkbook:originalWb,replayHalfYearMoves:true});
       currentWorkbook=editedWb;
@@ -338,6 +340,16 @@
     if(snapshot?.numFmt)cell.numFmt=snapshot.numFmt;
   }
   function activeHistory(){return historyRecords.filter(x=>!x.is_undone);}
+  function movedTargetCellKeys(){
+    const keys=new Set();
+    activeHistory().forEach(record=>{
+      if(record.target_col!=null)keys.add([record.sheet_name,record.source_row,record.target_col].join("|"));
+      (record.before_state?.mirrors||[]).forEach(m=>{
+        if(m.target_col!=null)keys.add([m.sheet_name,m.row,m.target_col].join("|"));
+      });
+    });
+    return keys;
+  }
   function updateActionButtons(){
     historyButton.disabled=!activeHistory().length;
     undoButton.disabled=!activeHistory().length||moveBusy||historyView;
@@ -447,6 +459,9 @@
     const beforeSource=snapshotCell(source),beforeTarget=snapshotCell(target);
     const pendingBefore=cloneValue(pendingCells)||[];
     const targetDayCells=scheduleCellsForDay(sheet,targetItem.day);
+    // 이전 이동으로 목적 날짜에 들어온 일정은 원래부터 있던 점검 일정과 구분합니다.
+    const movedTargetsBeforeThisMove=movedTargetCellKeys();
+    const originalTargetDayCells=targetDayCells.filter(item=>!movedTargetsBeforeThisMove.has(cellKey(item)));
     const movedValue=cellText(source);
     const equipmentCol=sheet.name==="전체"?4:3;
     const equipmentName=cellText(sheet.getRow(sourceItem.row).getCell(equipmentCol));
@@ -467,8 +482,9 @@
       });
       nextPending=nextPending.filter(x=>!targetKeys.has(cellKey(x)));
     }else{
-      targetDayCells.forEach(x=>addPending(nextPending,x));
-      targetDayCells.forEach(x=>{
+      // 목적 날짜에 원래 있던 점검만 배정필요로 표시하고, 먼저 이동해 온 일정은 제외합니다.
+      originalTargetDayCells.forEach(x=>addPending(nextPending,x));
+      originalTargetDayCells.forEach(x=>{
         const xSheet=currentWorkbook.getWorksheet(x.sheet_name);
         const counterpartCell=findCounterpart(x,cellText(xSheet.getRow(x.row).getCell(x.col)));
         if(counterpartCell)addPending(nextPending,{sheet_name:counterpartCell.sheet.name,row:counterpartCell.row,col:counterpartCell.sourceCol,day:x.day});
