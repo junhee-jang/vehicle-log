@@ -1069,45 +1069,25 @@
       "";
   }
   async function copyOverallInspectionData() {
-    if (!currentWorkbook || selectedSheet !== "전체" || historyView || !renderedTable) {
+    if (!currentWorkbook || selectedSheet !== "전체" || historyView || !workbook) {
       throw new Error("전체 시트를 먼저 열어 주세요.");
     }
-    const table = renderedTable.querySelector(".inspection-calendar-table");
-    const sourceSheet = workbook?.getWorksheet("전체");
-    if (!table || !sourceSheet) throw new Error("복사할 전체 시트 데이터가 없습니다.");
+    const sourceSheet = workbook.getWorksheet("전체");
+    if (!sourceSheet) throw new Error("복사할 전체 시트 데이터가 없습니다.");
 
-    // 표의 행·열 배치와 병합 영역은 유지하고 실제 셀 값만 추출합니다.
-    const rows = [...table.querySelectorAll("tr")];
-    const grid = [];
-    rows.forEach((row, rowIndex) => {
-      if (!grid[rowIndex]) grid[rowIndex] = [];
-      let columnIndex = 0;
-      [...row.cells].forEach(cell => {
-        while (grid[rowIndex][columnIndex] !== undefined) columnIndex++;
-        let value = (cell.textContent || "").trim();
-        if (cell.matches("td.inspection-calendar-cell")) {
-          const sourceRow = Number(cell.dataset.sourceRow);
-          const sourceCol = Number(cell.dataset.sourceCol);
-          value = sourceRow && sourceCol
-            ? cellText(sourceSheet.getRow(sourceRow).getCell(sourceCol))
-            : "";
-        }
-        const rowSpan = Math.max(1, Number(cell.rowSpan) || 1);
-        const colSpan = Math.max(1, Number(cell.colSpan) || 1);
-        for (let r = 0; r < rowSpan; r++) {
-          const targetRow = rowIndex + r;
-          if (!grid[targetRow]) grid[targetRow] = [];
-          for (let c = 0; c < colSpan; c++) {
-            grid[targetRow][columnIndex + c] = r === 0 && c === 0 ? value : "";
-          }
-        }
-        columnIndex += colSpan;
-      });
-    });
-    const columnCount = grid.reduce((max, row) => Math.max(max, row.length), 0);
-    const text = grid.map(row =>
-      Array.from({ length: columnCount }, (_, index) => String(row[index] ?? "").replace(/[\t\r\n]+/g, " "))
-        .join("\t")
+    // 원본 워크시트의 실제 행 번호를 유지해 빈 행과 병합 셀 위치가 밀리지 않게 합니다.
+    const dateHeader = findDateHeaderInfo(sourceSheet);
+    if (!dateHeader.columns.length) throw new Error("날짜 열을 찾을 수 없습니다.");
+    const columns = [2, 3, 4, ...dateHeader.columns.map(item => item.col)];
+    const values = [
+      ["지사", "영업소", "설비", ...dateHeader.columns.map(item => String(item.day))]
+    ];
+    for (let rowNumber = dateHeader.row + 1; rowNumber <= sourceSheet.rowCount; rowNumber++) {
+      const row = sourceSheet.getRow(rowNumber);
+      values.push(columns.map(column => cellText(row.getCell(column))));
+    }
+    const text = values.map(row =>
+      row.map(value => String(value ?? "").replace(/[\t\r\n]+/g, " ")).join("\t")
     ).join("\r\n");
     if (!text) throw new Error("복사할 셀 데이터가 없습니다.");
 
