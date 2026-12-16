@@ -1398,8 +1398,10 @@
     // 다른 지사에 남아 있는 정상 외곽선 굵기를 공통 기준으로 복원합니다.
     const sharedOuterRightWidths = branchData.flatMap(data => {
       const lastCol = data.dateCols[data.dateCols.length - 1]?.col;
+      // 반기 네모의 오른쪽 변은 표 외곽선 굵기 산정에서 제외하고,
+      // 마지막 날짜 열 전체의 실제 선 굵기 분포를 기준으로 삼습니다.
       return data.rows.filter(item => item.col === lastCol)
-        .map(item => item.widths.right).filter(width => width > data.verticalBase);
+        .map(item => item.widths.right);
     });
     // 마지막 날짜 열의 바깥선은 원본 엑셀에서 확인된 굵기를 사용합니다.
     // 원본에 별도 굵은 외곽선이 없으면 해당 지사의 기본 세로선 굵기로 돌아갑니다.
