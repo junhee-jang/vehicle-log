@@ -786,7 +786,8 @@
         });
         borderOverlay.appendChild(frame);
         if (bottomSharesSeparator) {
-          const sourceWidth = Number(cell.dataset.inspectionBaseBorderBottomWidth) || 1;
+          const sourceWidth = Number(cell.dataset.inspectionBranchBottomSeparatorWidth) ||
+            Number(cell.dataset.inspectionBaseBorderBottomWidth) || 1;
           const lineHeight = Math.max(2, sourceWidth * viewScale);
           const bottomLine = document.createElement("span");
           Object.assign(bottomLine.style, {
@@ -825,7 +826,8 @@
         });
         borderOverlay.appendChild(frame);
         if (bottomSharesSeparator) {
-          const sourceWidth = Number(cell.dataset.inspectionBaseBorderBottomWidth) || 1;
+          const sourceWidth = Number(cell.dataset.inspectionBranchBottomSeparatorWidth) ||
+            Number(cell.dataset.inspectionBaseBorderBottomWidth) || 1;
           const lineHeight = Math.max(2, sourceWidth * viewScale);
           const bottomLine = document.createElement("span");
           Object.assign(bottomLine.style, {
@@ -898,11 +900,13 @@
       const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
       const lastDateDay = Math.max(0, ...[...renderedTable.querySelectorAll("td.inspection-calendar-cell")].map(cell => Number(cell.dataset.day) || 0));
       const isLastDateCell = element.matches("td.inspection-calendar-cell") && Number(element.dataset.day) === lastDateDay;
+      const isLastDateHeader = element.matches("th.inspection-day-head") &&
+        element === renderedTable.querySelector("thead tr")?.lastElementChild;
       for (const side of ["Top","Right","Bottom","Left"]) {
         const key = "inspectionBaseBorder" + side + "Width";
         const baseWidth = Number(element.dataset[key]) || 0;
         // 반기 프레임과 마지막 날짜 열의 외곽선은 각각 전용 오버레이가 단독 표시합니다.
-        const displayWidth = isHalfYearCell || (isLastDateCell && side === "Right") ? 0 : baseWidth * scale;
+        const displayWidth = isHalfYearCell || ((isLastDateCell || isLastDateHeader) && side === "Right") ? 0 : baseWidth * scale;
         element.style.setProperty("border-" + side.toLowerCase() + "-width",
           displayWidth + "px", "important");
       }
@@ -1046,8 +1050,10 @@
         // 원본 엑셀의 테두리는 일부 면만 지정된 경우도 포함해 그대로 보존합니다.
         // 고립된 3면 테두리도 통째로 숨기지 않아 회인 셀의 원본 선이 사라지지 않게 합니다.
         applyCellBorders(td,row.getCell(col));
-        if (window.inspectionPlanBranchBottomSeparatorKeys?.has(name + "|" + r)) {
+        const branchBottomWidth = window.inspectionPlanBranchBottomSeparatorKeys?.get(name + "|" + r) || 0;
+        if (branchBottomWidth > 0) {
           td.dataset.inspectionBranchBottomSeparator = "true";
+          td.dataset.inspectionBranchBottomSeparatorWidth = String(branchBottomWidth);
         }
         if(offDays.has(day))td.classList.add('inspection-offday-shade');
         if(value){
@@ -1285,7 +1291,7 @@
     const branches = wb.worksheets.filter(sheet => sheet.name !== "전체");
     const allSheet = wb.worksheets.find(sheet => sheet.name === "전체");
     const halfYearKeys = new Set();
-    const branchBottomSeparatorKeys = new Set();
+    const branchBottomSeparatorKeys = new Map();
     const results = [];
     const readDateColumns = sheet => {
       const header = sheet.getRow(5), columns = [];
@@ -1381,7 +1387,12 @@
     const branchData = branches.map(sheet => ({sheet, ...analyzeSheet(sheet)}));
     // 정규화 과정에서 셀 테두리가 얇아져도 구조 구분선 판정은 별도로 보존합니다.
     branchData.forEach(data => data.separatorEdges.forEach((edges, row) => {
-      if (edges.bottom) branchBottomSeparatorKeys.add(data.sheet.name + "|" + row);
+      // 아래쪽 선은 현재 행의 bottom 또는 바로 다음 행의 top에 저장될 수 있습니다.
+      if (edges.bottom) branchBottomSeparatorKeys.set(data.sheet.name + "|" + row, edges.bottomWidth);
+      if (edges.top && row > 6) {
+        const key = data.sheet.name + "|" + (row - 1);
+        branchBottomSeparatorKeys.set(key, Math.max(branchBottomSeparatorKeys.get(key) || 0, edges.topWidth));
+      }
     }));
     // 일부 지사 원본에서 오른쪽 끝선이 통째로 누락된 경우에도
     // 다른 지사에 남아 있는 정상 외곽선 굵기를 공통 기준으로 복원합니다.
