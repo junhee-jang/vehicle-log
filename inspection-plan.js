@@ -1395,7 +1395,7 @@
       });
       // 날짜 칸뿐 아니라 지사·영업소·설비 이름 칸의 가로 테두리도
       // 함께 살펴 구분선이 날짜 영역 일부에서 빠져도 행 구분을 유지합니다.
-      for (let row = 6; row <= sheet.rowCount; row++) {
+      for (let row = firstDataRowFor(sheet); row <= sheet.rowCount; row++) {
         const office = label(sheet, row, officeCol);
         const equipment = label(sheet, row, equipmentCol);
         if (!office || !equipment) continue;
