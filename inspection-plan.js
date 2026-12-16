@@ -689,6 +689,47 @@
     const lowZoom = viewScale < 0.6;
     let drawn = 0;
     let thickLines = 0;
+    const drawFixedStructureLine = (left, top, width, height) => {
+      if (!(width > 0) || !(height > 0)) return;
+      const line = document.createElement("span");
+      Object.assign(line.style, {
+        position: "absolute", left: left + "px", top: top + "px",
+        width: width + "px", height: height + "px",
+        background: "#050608", pointerEvents: "none"
+      });
+      borderOverlay.appendChild(line);
+      drawn++;
+    };
+    // 앱 고정 구조선: 엑셀의 셀 테두리 판정과 무관하게 달력 뼈대에 직접 그립니다.
+    if (tableRect && tableRect.width && tableRect.height) {
+      const fixedHeads = [...perimeterTable.querySelectorAll("thead tr:first-child th.inspection-fixed-head")];
+      const lineWidth = 1;
+      const tableX = tableRect.left - stageRect.left;
+      const tableY = tableRect.top - stageRect.top;
+      const tableW = tableRect.width;
+      const tableH = tableRect.height;
+      // 표 상단 가로 기준선과 좌측 외곽 세로선
+      drawFixedStructureLine(tableX, tableY - lineWidth / 2, tableW, lineWidth);
+      drawFixedStructureLine(tableX - lineWidth / 2, tableY, lineWidth, tableH);
+      // 전체 시트에서만 지사/영업소 사이 기준선을 추가합니다.
+      if (fixedHeads.length >= 3) {
+        const branchEdge = fixedHeads[0].getBoundingClientRect().right - stageRect.left;
+        drawFixedStructureLine(branchEdge - lineWidth / 2, tableY, lineWidth, tableH);
+      }
+      // 설비 열과 날짜 격자 사이 기준선(전체·개별 지사 시트 공통)
+      const equipmentHead = fixedHeads[fixedHeads.length - 1];
+      if (equipmentHead) {
+        const equipmentEdge = equipmentHead.getBoundingClientRect().right - stageRect.left;
+        drawFixedStructureLine(equipmentEdge - lineWidth / 2, tableY, lineWidth, tableH);
+      }
+      // 이동식축중기와 기술직무교육 사이의 하단 구조 구분선
+      const specialRows = [...perimeterTable.querySelectorAll("tbody tr")];
+      const technicalRow = specialRows.find(row => /기술\\s*직무\\s*교육/.test(row.textContent || ""));
+      if (technicalRow) {
+        const boundaryY = technicalRow.getBoundingClientRect().top - stageRect.top;
+        drawFixedStructureLine(tableX, boundaryY - lineWidth / 2, tableW, lineWidth);
+      }
+    }
     if (lowZoom) {
       // 원본 엑셀에서 굵게 지정한 모든 테두리(지사/영업소/설비 구분선 포함)를
       // 반기 표시와 같은 1px 화면선으로 보강합니다. 기본 격자선은 대상이 아닙니다.
