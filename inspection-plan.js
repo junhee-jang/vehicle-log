@@ -1126,138 +1126,50 @@
     document.body.appendChild(overlay);
   }
 
+  async function loadInspectionHtml2Canvas(){
+    if(typeof window.html2canvas==="function")return window.html2canvas;
+    if(window.inspectionHtml2CanvasPromise)return window.inspectionHtml2CanvasPromise;
+    window.inspectionHtml2CanvasPromise=new Promise((resolve,reject)=>{
+      const script=document.createElement("script");
+      script.src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js";
+      script.async=true;
+      script.onload=()=>typeof window.html2canvas==="function"?resolve(window.html2canvas):reject(new Error("화면 캡처 기능을 불러오지 못했습니다."));
+      script.onerror=()=>reject(new Error("화면 캡처 라이브러리 로드에 실패했습니다. 네트워크를 확인해 주세요."));
+      document.head.appendChild(script);
+    }).catch(error=>{window.inspectionHtml2CanvasPromise=null;throw error;});
+    return window.inspectionHtml2CanvasPromise;
+  }
   async function shareOverallInspectionJpeg() {
     if(!currentWorkbook||selectedSheet!=="전체"||historyView||!renderedTable||!tableStage)throw new Error("전체 시트를 먼저 열어 주세요.");
     if(shareButton)shareButton.disabled=true;
-    const previousScale=viewScale;
     try {
-      // 등록 화면과 같은 35% 배율로 표를 배치한 뒤, 실제 DOM 위치를 기준으로 그립니다.
-      viewScale=0.35;applyTableScale();
+      // 별도 캔버스 재구성 대신, 등록 화면의 실제 DOM 전체를 그대로 캡처합니다.
+      // 제목 크기, 줄바꿈, 일정 글자, 배정필요 태그, 반기 네모/구분선이 모두 화면과 동일하게 포함됩니다.
+      const html2canvas=await loadInspectionHtml2Canvas();
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-      const table=renderedTable.querySelector(".inspection-calendar-table");
-      const heading=renderedTable.querySelector(".inspection-calendar-heading");
-      if(!table)throw new Error("공유할 표를 찾을 수 없습니다.");
-      const tableRect=table.getBoundingClientRect();
-      const headingRect=heading?.getBoundingClientRect();
-      const headingHeight=headingRect?Math.ceil(headingRect.height):0;
-      const renderScale=3;
-      const canvas=document.createElement("canvas");
-      canvas.width=Math.max(1,Math.ceil(tableRect.width*renderScale));
-      canvas.height=Math.max(1,Math.ceil((headingHeight+tableRect.height)*renderScale));
-      const ctx=canvas.getContext("2d");
-      if(!ctx)throw new Error("이미지 캔버스를 만들 수 없습니다.");
-      ctx.scale(renderScale,renderScale);
-      ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width/renderScale,canvas.height/renderScale);
-
-      // 제목과 범례는 등록 화면의 실제 글자 배치와 줄바꿈을 유지합니다.
-      const drawDomText=(root,originX,originY,fontScale)=>{
-        if(!root)return;
-        const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-        let node;
-        while((node=walker.nextNode())){
-          const value=node.nodeValue||"";
-          const parent=node.parentElement;
-          if(!parent||!value.trim())continue;
-          const style=getComputedStyle(parent);
-          const baseSize=parseFloat(style.fontSize)||8;
-          const scaledSize=Math.max(1,baseSize*fontScale);
-          ctx.font=[style.fontStyle,style.fontWeight,scaledSize+"px",style.fontFamily].filter(Boolean).join(" ");
-          ctx.fillStyle=style.color||"#111111";
-          ctx.textBaseline="alphabetic";
-          const lines=new Map();
-          let offset=0;
-          for(const character of Array.from(value)){
-            const length=character.length;
-            if(character!=="\\n"&&character!=="\\r"){
-              const range=document.createRange();
-              range.setStart(node,offset);range.setEnd(node,offset+length);
-              const rect=range.getBoundingClientRect();
-              if(rect.width||rect.height){
-                const lineKey=Math.round(rect.top*2)/2;
-                let line=lines.get(lineKey);
-                if(!line){line={text:"",left:rect.left,bottom:rect.bottom,height:rect.height};lines.set(lineKey,line);}
-                line.text+=character;
-                line.left=Math.min(line.left,rect.left);
-                line.bottom=Math.max(line.bottom,rect.bottom);
-                line.height=Math.max(line.height,rect.height);
-              }
-              range.detach?.();
-            }
-            offset+=length;
-          }
-          // 문자별 렌더링 대신 화면에서 같은 줄인 문자를 한 번에 그려 겹침을 방지합니다.
-          for(const line of lines.values()){
-            ctx.fillText(line.text,line.left-originX,line.bottom-originY-Math.max(0,line.height*0.15));
-          }
-        }
-      };
-      if(heading){
-        drawDomText(heading,headingRect.left,headingRect.top,1);
-        // 범례의 작은 네모 등 텍스트 외 요소도 화면 위치 그대로 반영합니다.
-        heading.querySelectorAll("i").forEach(element=>{
-          const rect=element.getBoundingClientRect(),style=getComputedStyle(element);
-          const x=rect.left-headingRect.left,y=rect.top-headingRect.top;
-          ctx.strokeStyle=style.borderTopColor||"#111";ctx.lineWidth=Math.max(1,parseFloat(style.borderTopWidth)||1);
-          ctx.strokeRect(x,y,rect.width,rect.height);
-        });
-      }
-
-      const cells=[...table.querySelectorAll("th,td")];
-      for(const cell of cells){
-        const rect=cell.getBoundingClientRect(),style=getComputedStyle(cell);
-        const x=rect.left-tableRect.left,y=rect.top-tableRect.top+headingHeight,w=rect.width,h=rect.height;
-        const background=style.backgroundColor;
-        ctx.fillStyle=background&&background!=="rgba(0, 0, 0, 0)"?background:"#ffffff";
-        ctx.fillRect(x,y,w,h);
-        ctx.save();ctx.beginPath();ctx.rect(x+0.5,y+0.5,Math.max(0,w-1),Math.max(0,h-1));ctx.clip();
-        // 글자를 한 줄로 합치지 않고 DOM의 실제 줄바꿈·폭·위치를 그대로 옮깁니다.
-        drawDomText(cell,tableRect.left,tableRect.top-headingHeight,0.35);
-        ctx.restore();
-        for(const side of ["Top","Right","Bottom","Left"]){
-          const width=parseFloat(style["border"+side+"Width"])||0;
-          const borderStyle=style["border"+side+"Style"];
-          if(width<=0||borderStyle==="none"||borderStyle==="hidden")continue;
-          ctx.strokeStyle=style["border"+side+"Color"]||"#222222";
-          ctx.lineWidth=Math.max(0.35,width);
-          ctx.beginPath();
-          if(side==="Top"){ctx.moveTo(x,y);ctx.lineTo(x+w,y);}
-          else if(side==="Right"){ctx.moveTo(x+w,y);ctx.lineTo(x+w,y+h);}
-          else if(side==="Bottom"){ctx.moveTo(x,y+h);ctx.lineTo(x+w,y+h);}
-          else{ctx.moveTo(x,y);ctx.lineTo(x,y+h);}
-          ctx.stroke();
-        }
-      }
-
-      // 반기 네모와 지사 구분선은 표 위 별도 레이어이므로 함께 이미지에 합성합니다.
-      if(borderOverlay){
-        borderOverlay.querySelectorAll("*").forEach(element=>{
-          const rect=element.getBoundingClientRect(),style=getComputedStyle(element);
-          const x=rect.left-tableRect.left,y=rect.top-tableRect.top+headingHeight,w=rect.width,h=rect.height;
-          if(w<=0||h<=0)return;
-          if(style.backgroundColor&&style.backgroundColor!=="rgba(0, 0, 0, 0)"){
-            ctx.fillStyle=style.backgroundColor;ctx.fillRect(x,y,w,h);
-          }
-          for(const side of ["Top","Right","Bottom","Left"]){
-            const width=parseFloat(style["border"+side+"Width"])||0;
-            if(width<=0||style["border"+side+"Style"]==="none")continue;
-            ctx.strokeStyle=style["border"+side+"Color"]||"#050608";
-            ctx.lineWidth=Math.max(0.5,width);ctx.beginPath();
-            if(side==="Top"){ctx.moveTo(x,y);ctx.lineTo(x+w,y);}
-            else if(side==="Right"){ctx.moveTo(x+w,y);ctx.lineTo(x+w,y+h);}
-            else if(side==="Bottom"){ctx.moveTo(x,y+h);ctx.lineTo(x+w,y+h);}
-            else{ctx.moveTo(x,y);ctx.lineTo(x,y+h);}
-            ctx.stroke();
-          }
-        });
-      }
-
+      const rect=tableStage.getBoundingClientRect();
+      const width=Math.max(tableStage.scrollWidth,Math.ceil(rect.width));
+      const height=Math.max(tableStage.scrollHeight,Math.ceil(rect.height));
+      if(!width||!height)throw new Error("공유할 점검계획표 화면 크기를 확인할 수 없습니다.");
+      const canvas=await html2canvas(tableStage,{
+        backgroundColor:"#ffffff",
+        scale:3,
+        useCORS:true,
+        allowTaint:false,
+        logging:false,
+        width,
+        height,
+        windowWidth:Math.max(document.documentElement.clientWidth,width),
+        windowHeight:Math.max(document.documentElement.clientHeight,height),
+        scrollX:0,
+        scrollY:0
+      });
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.96));
       if(!blob)throw new Error("JPG 이미지 생성에 실패했습니다.");
       const file=new File([blob],"점검계획표_전체.jpg",{type:"image/jpeg"});
       openInspectionJpegShareDialog(blob,file);
-      setStatus("등록 화면 35% 배율의 전체 점검계획표 JPG 미리보기 창을 열었습니다.");
+      setStatus("현재 등록 화면 그대로 전체 점검계획표 JPG 미리보기를 열었습니다.");
     } finally {
-      viewScale=previousScale;applyTableScale();
       if(shareButton)shareButton.disabled=false;
     }
   }
