@@ -208,7 +208,7 @@
       showWorkbook(editedWb,record.file_name);
       currentWorkbook=editedWb;
       uploadButton.classList.add("is-loaded");
-      historyButton.disabled=historyRecords.length===0;
+      historyButton.disabled=!activeHistory().length;
       undoButton.disabled=!latest;
       monthInfo.textContent=month.replace("-",".")+" 자료 · "+record.file_name+" · 마지막 저장 "+new Date(record.updated_at).toLocaleString("ko-KR");
     } catch(error) {
@@ -325,11 +325,16 @@
     source.value=null;
     return isHalfYear;
   }
-  function snapshotCell(cell){return {value:cloneValue(cell.value),style:cloneValue(cell.style||{}),numFmt:cell.numFmt||null};}
-  function restoreCell(cell,snapshot){cell.value=cloneValue(snapshot?.value??null);cell.style=cloneValue(snapshot?.style||{});if(snapshot?.numFmt)cell.numFmt=snapshot.numFmt;}
+  function snapshotCell(cell){return {value:cloneValue(cell.value),style:cloneValue(cell.style||{}),border:cloneValue(cell.border||{}),numFmt:cell.numFmt||null};}
+  function restoreCell(cell,snapshot){
+    cell.value=cloneValue(snapshot?.value??null);
+    cell.style=cloneValue(snapshot?.style||{});
+    if(snapshot?.border)cell.border=cloneValue(snapshot.border);
+    if(snapshot?.numFmt)cell.numFmt=snapshot.numFmt;
+  }
   function activeHistory(){return historyRecords.filter(x=>!x.is_undone);}
   function updateActionButtons(){
-    historyButton.disabled=!historyRecords.length;
+    historyButton.disabled=!activeHistory().length;
     undoButton.disabled=!activeHistory().length||moveBusy||historyView;
     uploadButton.classList.toggle("is-loaded",!!currentWorkbook);
   }
@@ -436,17 +441,25 @@
     const target=sheet.getRow(targetItem.row).getCell(targetItem.col);
     const beforeSource=snapshotCell(source),beforeTarget=snapshotCell(target);
     const pendingBefore=cloneValue(pendingCells)||[];
-    const sourceDayCells=scheduleCellsForDay(sheet,sourceItem.day);
     const targetDayCells=scheduleCellsForDay(sheet,targetItem.day);
     const nextPending=pendingCells.filter(x=>cellKey(x)!==cellKey(sourceItem));
-    // 같은 날짜에 원래 여러 일정이 있다는 이유만으로 남은 영업소 일정을 재배정 대상으로 만들지 않습니다.
-    const sourceRemainders=[];
-    targetDayCells.forEach(x=>addPending(nextPending,x));
-    [...sourceRemainders,...targetDayCells].forEach(x=>{
+    // 같은 날짜에 여러 일정이 있어도 이동 때문에 남은 일정을 재배정 대상으로 만들지 않습니다.
+    // 다만 대상 날짜에 '(편)'을 포함한 일정이 있으면 해당 날짜의 배정필요 표시는 모두 해제합니다.
+    const hasDeviationOnTargetDay=targetDayCells.some(x=>{
       const xSheet=currentWorkbook.getWorksheet(x.sheet_name);
-      const counterpartCell=findCounterpart(x,cellText(xSheet.getRow(x.row).getCell(x.col)));
-      if(counterpartCell)addPending(nextPending,{sheet_name:counterpartCell.sheet.name,row:counterpartCell.row,col:counterpartCell.sourceCol,day:x.day});
+      return /편/.test(cellText(xSheet.getRow(x.row).getCell(x.col)));
     });
+    if(hasDeviationOnTargetDay){
+      const targetKeys=new Set(targetDayCells.map(cellKey));
+      nextPending=nextPending.filter(x=>!targetKeys.has(cellKey(x)));
+    }else{
+      targetDayCells.forEach(x=>addPending(nextPending,x));
+      targetDayCells.forEach(x=>{
+        const xSheet=currentWorkbook.getWorksheet(x.sheet_name);
+        const counterpartCell=findCounterpart(x,cellText(xSheet.getRow(x.row).getCell(x.col)));
+        if(counterpartCell)addPending(nextPending,{sheet_name:counterpartCell.sheet.name,row:counterpartCell.row,col:counterpartCell.sourceCol,day:x.day});
+      });
+    }
     const movedValue=cellText(source);
     const counterpart=findCounterpart(sourceItem,movedValue);
     let mirrorState=null;
@@ -537,6 +550,12 @@
       const {error:historyDeleteError}=await client.from("inspection_plan_change_history").delete().eq("id",latest.id);
       if(historyDeleteError)throw new Error("일정은 되돌렸지만 변경이력 정리는 실패했습니다. 다시 불러와 확인해 주세요.");
       historyRecords=historyRecords.filter(x=>x.id!==latest.id);
+      // 되돌린 이동에 포함된 반기 네모 키도 원래 날짜로 되돌립니다.
+      (latest.before_state.half_year_moves||[]).forEach(move=>{
+        currentHalfYearCellKeys.delete(move.target_key);
+        currentHalfYearCellKeys.add(move.source_key);
+      });
+      window.inspectionPlanHalfYearCellKeys=currentHalfYearCellKeys;
       const previous=activeHistory().sort((a,b)=>Number(b.action_index)-Number(a.action_index))[0];
       pendingCells=previous?.pending_after||latest.pending_before||[];
       selectedCell=null;
@@ -547,7 +566,7 @@
   }
   function drawHistoryArrows(wrap,sheetName){
     wrap.querySelector(".inspection-history-arrows")?.remove();
-    const rows=historyRecords.filter(x=>x.sheet_name===sheetName||(x.before_state?.mirrors||[]).some(m=>m.sheet_name===sheetName));
+    const rows=activeHistory().filter(x=>x.sheet_name===sheetName||(x.before_state?.mirrors||[]).some(m=>m.sheet_name===sheetName));
     if(!rows.length)return;
     const width=Math.max(wrap.scrollWidth,wrap.offsetWidth),height=Math.max(wrap.scrollHeight,wrap.offsetHeight);
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
@@ -1643,7 +1662,7 @@
   }
   monthInput.addEventListener("change",()=>loadSavedMonth(monthInput.value));
   historyButton.addEventListener("click",()=>{
-    if(!currentWorkbook||!originalWorkbook||!historyRecords.length)return;
+    if(!currentWorkbook||!originalWorkbook||!activeHistory().length)return;
     historyView=!historyView;
     workbook=historyView?originalWorkbook:currentWorkbook;
     if (historyView) {
