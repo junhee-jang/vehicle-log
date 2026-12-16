@@ -724,7 +724,7 @@
       }
       // 이동식축중기와 기술직무교육 사이의 하단 구조 구분선
       const specialRows = [...perimeterTable.querySelectorAll("tbody tr")];
-      const technicalRow = specialRows.find(row => /기술\\s*직무\\s*교육/.test(row.textContent || ""));
+      const technicalRow = specialRows.find(row => /기술\s*직무\s*교육/.test(row.textContent || ""));
       if (technicalRow) {
         const boundaryY = technicalRow.getBoundingClientRect().top - stageRect.top;
         drawFixedStructureLine(tableX, boundaryY - lineWidth / 2, tableW, lineWidth);
