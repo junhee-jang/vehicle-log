@@ -1072,28 +1072,26 @@
     if(!currentWorkbook||selectedSheet!=="전체"||historyView||!workbook)throw new Error("전체 시트를 먼저 열어 주세요.");
     const sourceSheet=workbook.getWorksheet("전체");
     if(!sourceSheet)throw new Error("복사할 전체 시트 데이터가 없습니다.");
-    const dateHeader=findDateHeaderInfo(sourceSheet);
-    if(!dateHeader.columns.length)throw new Error("날짜 열을 찾을 수 없습니다.");
-    const columns=[2,3,4,...dateHeader.columns.map(item=>item.col)];
-    const merges=(sourceSheet.model.merges||[]).map(range=>{
-      const match=String(range).match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);
-      return match?{startRow:Number(match[2]),endRow:Number(match[4]),startCol:lettersToNumber(match[1]),endCol:lettersToNumber(match[3])}:null;
-    }).filter(Boolean);
-    const cleanValue=value=>String(value==null?"":value)
-      .replace(/<\/?(?:td|tr|th|table|tbody|thead|div|span|p|br)\b[^>]*>/gi,"")
-      .replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<")
-      .replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;/gi,"'")
-      .replace(/[\t\r\n]+/g," ").trim();
-    const readValue=(rowNumber,column)=>{
-      const merge=merges.find(item=>rowNumber>=item.startRow&&rowNumber<=item.endRow&&column>=item.startCol&&column<=item.endCol);
-      if(merge&&(rowNumber!==merge.startRow||column!==merge.startCol))return "";
-      return cleanValue(cellText(sourceSheet.getRow(rowNumber).getCell(column)));
+    const dateColumns=findDateHeaderInfo(sourceSheet).columns;
+    if(!dateColumns.length)throw new Error("1일~31일 날짜 열을 찾을 수 없습니다.");
+    const plainValue=cell=>{
+      const value=cell?.value;
+      if(value==null)return "";
+      if(typeof value==="string"||typeof value==="number"||typeof value==="boolean")return String(value);
+      if(Array.isArray(value.richText))return value.richText.map(part=>part?.text||"").join("");
+      if(value.result!=null)return plainValue({value:value.result});
+      if(value.text!=null)return String(value.text);
+      if(value.hyperlink&&value.text)return String(value.text);
+      return "";
     };
-    const values=[["지사","영업소","설비",...dateHeader.columns.map(item=>String(item.day))]];
-    for(let rowNumber=dateHeader.row+1;rowNumber<=sourceSheet.rowCount;rowNumber++)values.push(columns.map(column=>readValue(rowNumber,column)));
-    const clipboardText=values.map(row=>row.join("\t")).join("\r\n");
-    if(!clipboardText)throw new Error("복사할 셀 데이터가 없습니다.");
-    if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(clipboardText);return;}
+    const rows=[];
+    for(let rowNumber=findDateHeaderInfo(sourceSheet).row+1;rowNumber<=sourceSheet.rowCount;rowNumber++){
+      const row=dateColumns.map(({col})=>plainValue(sourceSheet.getRow(rowNumber).getCell(col)).replace(/[\\t\\r\\n]+/g," ").trim());
+      if(row.some(Boolean))rows.push(row);
+    }
+    if(!rows.length)throw new Error("복사할 날짜별 데이터가 없습니다.");
+    const clipboardText=rows.map(row=>row.join("\\t")).join("\\r\\n");
+    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(clipboardText);return;}
     const textarea=document.createElement("textarea");textarea.value=clipboardText;textarea.setAttribute("readonly","");
     Object.assign(textarea.style,{position:"fixed",left:"-9999px",top:"0",opacity:"0"});
     document.body.appendChild(textarea);textarea.select();
@@ -1131,42 +1129,67 @@
   async function shareOverallInspectionJpeg() {
     if(!currentWorkbook||selectedSheet!=="전체"||historyView||!renderedTable||!tableStage)throw new Error("전체 시트를 먼저 열어 주세요.");
     if(shareButton)shareButton.disabled=true;
-    const previousScale=viewScale;let svgUrl=null;
-    try{
+    const previousScale=viewScale;
+    try {
       viewScale=1;applyTableScale();
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-      const clone=renderedTable.cloneNode(true);clone.querySelector(".inspection-sheet-navigation")?.remove();
-      Object.assign(clone.style,{transform:"none",transformOrigin:"top left",width:"max-content",height:"auto",overflow:"visible",position:"relative"});
-      clone.setAttribute("xmlns","http://www.w3.org/1999/xhtml");
-      const overlayClone=borderOverlay?borderOverlay.cloneNode(true):null;if(overlayClone)clone.appendChild(overlayClone);
-      const copyComputedStyles=(source,target)=>{
-        if(source.nodeType===Node.ELEMENT_NODE&&target.nodeType===Node.ELEMENT_NODE){
-          const computed=getComputedStyle(source);
-          for(let i=0;i<computed.length;i++){const property=computed[i];target.style.setProperty(property,computed.getPropertyValue(property),computed.getPropertyPriority(property));}
+      const table=renderedTable.querySelector(".inspection-calendar-table");
+      const heading=renderedTable.querySelector(".inspection-calendar-heading");
+      if(!table)throw new Error("공유할 표를 찾을 수 없습니다.");
+      const tableRect=table.getBoundingClientRect();
+      const headingRect=heading?.getBoundingClientRect();
+      const scale=2;
+      const canvas=document.createElement("canvas");
+      const headingHeight=headingRect?Math.ceil(headingRect.height):0;
+      canvas.width=Math.max(1,Math.ceil(tableRect.width*scale));
+      canvas.height=Math.max(1,Math.ceil((headingHeight+tableRect.height)*scale));
+      const ctx=canvas.getContext("2d");
+      if(!ctx)throw new Error("이미지 캔버스를 만들 수 없습니다.");
+      ctx.scale(scale,scale);ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width/scale,canvas.height/scale);
+      if(heading){
+        const style=getComputedStyle(heading);
+        ctx.font=style.font||"bold 16px sans-serif";ctx.fillStyle=style.color||"#111";
+        ctx.textBaseline="middle";ctx.textAlign="center";
+        ctx.fillText(heading.textContent.trim(),tableRect.width/2,headingHeight/2);
+      }
+      const cells=[...table.querySelectorAll("th,td")];
+      const originX=tableRect.left,originY=tableRect.top;
+      for(const cell of cells){
+        const rect=cell.getBoundingClientRect(),style=getComputedStyle(cell);
+        const x=rect.left-originX,y=rect.top-originY+headingHeight,w=rect.width,h=rect.height;
+        ctx.fillStyle=style.backgroundColor&&style.backgroundColor!=="rgba(0, 0, 0, 0)"?style.backgroundColor:"#ffffff";
+        ctx.fillRect(x,y,w,h);
+        ctx.save();ctx.beginPath();ctx.rect(x+2,y+1,Math.max(0,w-4),Math.max(0,h-2));ctx.clip();
+        ctx.font=style.font||"10px sans-serif";ctx.fillStyle=style.color||"#111";
+        ctx.textAlign=style.textAlign==="left"?"left":style.textAlign==="right"?"right":"center";
+        ctx.textBaseline="middle";
+        const padding=4,tx=ctx.textAlign==="left"?x+padding:ctx.textAlign==="right"?x+w-padding:x+w/2;
+        const text=(cell.innerText||cell.textContent||"").replace(/\\s+/g," ").trim();
+        if(text)ctx.fillText(text,tx,y+h/2,Math.max(1,w-padding*2));
+        ctx.restore();
+        for(const side of ["Top","Right","Bottom","Left"]){
+          const width=parseFloat(style["border"+side+"Width"])||0;
+          const borderStyle=style["border"+side+"Style"];
+          if(width<=0||borderStyle==="none"||borderStyle==="hidden")continue;
+          ctx.strokeStyle=style["border"+side+"Color"]||"#222";
+          ctx.lineWidth=Math.max(.5,width);
+          ctx.beginPath();
+          if(side==="Top"){ctx.moveTo(x,y);ctx.lineTo(x+w,y);}
+          else if(side==="Right"){ctx.moveTo(x+w,y);ctx.lineTo(x+w,y+h);}
+          else if(side==="Bottom"){ctx.moveTo(x,y+h);ctx.lineTo(x+w,y+h);}
+          else{ctx.moveTo(x,y);ctx.lineTo(x,y+h);}
+          ctx.stroke();
         }
-        const sourceChildren=source.children||[],targetChildren=target.children||[];
-        for(let i=0;i<Math.min(sourceChildren.length,targetChildren.length);i++)copyComputedStyles(sourceChildren[i],targetChildren[i]);
-      };
-      copyComputedStyles(renderedTable,clone);if(borderOverlay&&overlayClone)copyComputedStyles(borderOverlay,overlayClone);
-      clone.style.transform="none";
-      const table=clone.querySelector(".inspection-calendar-table"),heading=clone.querySelector(".inspection-calendar-heading");
-      const width=Math.ceil(Math.max(table?table.scrollWidth:0,table?table.offsetWidth:0,clone.scrollWidth||0));
-      const height=Math.ceil(Math.max(clone.scrollHeight||0,((heading?heading.offsetHeight:0)+(table?table.offsetHeight:0)+4)));
-      if(!width||!height)throw new Error("표 크기를 확인할 수 없습니다.");
-      clone.style.width=width+"px";clone.style.height=height+"px";
-      const html=new XMLSerializer().serializeToString(clone);
-      const svg='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'"><foreignObject x="0" y="0" width="100%" height="100%">'+html+'</foreignObject></svg>';
-      svgUrl=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml;charset=utf-8"}));
-      const image=new Image();
-      await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error("표 이미지 변환에 실패했습니다."));image.src=svgUrl;});
-      const outputScale=.7,canvas=document.createElement("canvas");
-      canvas.width=Math.max(1,Math.round(width*outputScale));canvas.height=Math.max(1,Math.round(height*outputScale));
-      const context=canvas.getContext("2d");if(!context)throw new Error("이미지 캔버스를 만들 수 없습니다.");
-      context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);context.scale(outputScale,outputScale);context.drawImage(image,0,0,width,height);
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.92));if(!blob)throw new Error("JPG 인코딩에 실패했습니다.");
+      }
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.94));
+      if(!blob)throw new Error("JPG 이미지 생성에 실패했습니다.");
       const file=new File([blob],"점검계획표_전체.jpg",{type:"image/jpeg"});
-      openInspectionJpegShareDialog(blob,file);setStatus("전체 점검계획표 JPG 공유창을 열었습니다.");
-    }finally{if(svgUrl)URL.revokeObjectURL(svgUrl);viewScale=previousScale;applyTableScale();if(shareButton)shareButton.disabled=false;}
+      openInspectionJpegShareDialog(blob,file);
+      setStatus("전체 점검계획표 JPG 미리보기 창을 열었습니다.");
+    } finally {
+      viewScale=previousScale;applyTableScale();
+      if(shareButton)shareButton.disabled=false;
+    }
   }
 
   function applyTableScale() {
