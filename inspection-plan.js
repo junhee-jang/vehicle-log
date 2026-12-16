@@ -967,7 +967,7 @@
       const columns = [], seenDays = new Set();
       for (let col = 1; col <= (sheet?.columnCount || 0); col++) {
         const raw = cellText(sheet.getRow(rowNumber).getCell(col)).trim();
-        if (!/^\\d{1,2}$/.test(raw)) continue;
+        if (!/^\d{1,2}$/.test(raw)) continue;
         const day = Number(raw);
         if (day < 1 || day > 31 || seenDays.has(day)) continue;
         seenDays.add(day);
@@ -980,8 +980,8 @@
 
   function findPlanMonthInText(value) {
     const text = String(value || "");
-    let match = text.match(/(20\\d{2})\\s*년\\s*(0?[1-9]|1[0-2])\\s*월/);
-    if (!match) match = text.match(/(20\\d{2})[-._ ](0?[1-9]|1[0-2])(?:\\D|$)/);
+    let match = text.match(/(20\d{2})\\s*년\\s*(0?[1-9]|1[0-2])\\s*월/);
+    if (!match) match = text.match(/(20\d{2})[-._ ](0?[1-9]|1[0-2])(?:\D|$)/);
     return match ? match[1] + "-" + String(Number(match[2])).padStart(2, "0") : "";
   }
 
