@@ -1069,160 +1069,104 @@
       "";
   }
   async function copyOverallInspectionData() {
-    if (!currentWorkbook || selectedSheet !== "전체" || historyView || !workbook) {
-      throw new Error("전체 시트를 먼저 열어 주세요.");
-    }
-    const sourceSheet = workbook.getWorksheet("전체");
-    if (!sourceSheet) throw new Error("복사할 전체 시트 데이터가 없습니다.");
-
-    // 원본 워크시트의 실제 행 번호와 병합 위치를 유지해 붙여넣기 범위가 밀리지 않게 합니다.
-    const dateHeader = findDateHeaderInfo(sourceSheet);
-    if (!dateHeader.columns.length) throw new Error("날짜 열을 찾을 수 없습니다.");
-    const columns = [2, 3, 4, ...dateHeader.columns.map(item => item.col)];
-    const merges = (sourceSheet.model.merges || []).map(range => {
-      const match = String(range).match(/^([A-Z]+)(\\d+):([A-Z]+)(\\d+)$/);
-      return match ? {
-        startRow: Number(match[2]), endRow: Number(match[4]),
-        startCol: lettersToNumber(match[1]), endCol: lettersToNumber(match[3])
-      } : null;
+    if(!currentWorkbook||selectedSheet!=="전체"||historyView||!workbook)throw new Error("전체 시트를 먼저 열어 주세요.");
+    const sourceSheet=workbook.getWorksheet("전체");
+    if(!sourceSheet)throw new Error("복사할 전체 시트 데이터가 없습니다.");
+    const dateHeader=findDateHeaderInfo(sourceSheet);
+    if(!dateHeader.columns.length)throw new Error("날짜 열을 찾을 수 없습니다.");
+    const columns=[2,3,4,...dateHeader.columns.map(item=>item.col)];
+    const merges=(sourceSheet.model.merges||[]).map(range=>{
+      const match=String(range).match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);
+      return match?{startRow:Number(match[2]),endRow:Number(match[4]),startCol:lettersToNumber(match[1]),endCol:lettersToNumber(match[3])}:null;
     }).filter(Boolean);
-    const readValue = (rowNumber, column) => {
-      const merge = merges.find(item =>
-        rowNumber >= item.startRow && rowNumber <= item.endRow &&
-        column >= item.startCol && column <= item.endCol);
-      if (merge && (rowNumber !== merge.startRow || column !== merge.startCol)) return "";
-      return cellText(sourceSheet.getRow(rowNumber).getCell(column));
+    const cleanValue=value=>String(value==null?"":value)
+      .replace(/<\/?(?:td|tr|th|table|tbody|thead|div|span|p|br)\b[^>]*>/gi,"")
+      .replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<")
+      .replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;/gi,"'")
+      .replace(/[\t\r\n]+/g," ").trim();
+    const readValue=(rowNumber,column)=>{
+      const merge=merges.find(item=>rowNumber>=item.startRow&&rowNumber<=item.endRow&&column>=item.startCol&&column<=item.endCol);
+      if(merge&&(rowNumber!==merge.startRow||column!==merge.startCol))return "";
+      return cleanValue(cellText(sourceSheet.getRow(rowNumber).getCell(column)));
     };
-    const values = [
-      ["지사", "영업소", "설비", ...dateHeader.columns.map(item => String(item.day))]
-    ];
-    for (let rowNumber = dateHeader.row + 1; rowNumber <= sourceSheet.rowCount; rowNumber++) {
-      values.push(columns.map(column => readValue(rowNumber, column)));
-    }
-    const text = values.map(row =>
-      row.map(value => String(value ?? "").replace(/[\\t\\r\\n]+/g, " ")).join("\\t")
-    ).join("\\r\\n");
-    if (!text) throw new Error("복사할 셀 데이터가 없습니다.");
+    const values=[["지사","영업소","설비",...dateHeader.columns.map(item=>String(item.day))]];
+    for(let rowNumber=dateHeader.row+1;rowNumber<=sourceSheet.rowCount;rowNumber++)values.push(columns.map(column=>readValue(rowNumber,column)));
+    const clipboardText=values.map(row=>row.join("\t")).join("\r\n");
+    if(!clipboardText)throw new Error("복사할 셀 데이터가 없습니다.");
+    if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(clipboardText);return;}
+    const textarea=document.createElement("textarea");textarea.value=clipboardText;textarea.setAttribute("readonly","");
+    Object.assign(textarea.style,{position:"fixed",left:"-9999px",top:"0",opacity:"0"});
+    document.body.appendChild(textarea);textarea.select();
+    const copied=document.execCommand("copy");textarea.remove();
+    if(!copied)throw new Error("clipboard_copy_failed");
+  }
 
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return;
+  function openInspectionJpegShareDialog(blob,file) {
+    const oldDialog=document.getElementById("inspectionJpegShareDialog");if(oldDialog)oldDialog.remove();
+    const overlay=document.createElement("div");overlay.id="inspectionJpegShareDialog";
+    Object.assign(overlay.style,{position:"fixed",inset:"0",zIndex:"100000",display:"flex",alignItems:"center",justifyContent:"center",padding:"18px",background:"rgba(0,0,0,.72)"});
+    const panel=document.createElement("section");
+    Object.assign(panel.style,{width:"min(720px,100%)",maxHeight:"88dvh",overflow:"auto",padding:"16px",border:"1px solid #526173",borderRadius:"14px",background:"#1b2029",color:"#f2f5f8",boxSizing:"border-box"});
+    const heading=document.createElement("div");heading.textContent="전체 점검계획표 JPG";
+    Object.assign(heading.style,{fontSize:"16px",fontWeight:"800",marginBottom:"12px"});
+    const previewUrl=URL.createObjectURL(blob),preview=document.createElement("img");
+    preview.src=previewUrl;preview.alt="전체 점검계획표 JPG 미리보기";
+    Object.assign(preview.style,{display:"block",width:"100%",height:"auto",maxHeight:"58dvh",objectFit:"contain",background:"#fff",borderRadius:"6px",marginBottom:"14px"});
+    const actions=document.createElement("div");Object.assign(actions.style,{display:"flex",justifyContent:"flex-end",gap:"8px",flexWrap:"wrap"});
+    const makeButton=label=>{const button=document.createElement("button");button.type="button";button.textContent=label;Object.assign(button.style,{minHeight:"38px",padding:"7px 14px",border:"1px solid #526173",borderRadius:"8px",background:"#293341",color:"#f2f5f8",fontWeight:"700"});return button;};
+    const dispose=()=>{URL.revokeObjectURL(previewUrl);overlay.remove();};
+    const close=makeButton("닫기"),save=makeButton("JPG 저장");
+    close.addEventListener("click",dispose);
+    save.addEventListener("click",()=>{const anchor=document.createElement("a");anchor.href=previewUrl;anchor.download=file.name;document.body.appendChild(anchor);anchor.click();anchor.remove();});
+    if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+      const share=makeButton("공유");
+      share.addEventListener("click",async()=>{try{await navigator.share({files:[file],title:"전체 점검계획표"});}catch(error){if(error&&error.name!=="AbortError")setStatus("공유 기능을 실행하지 못했습니다.",true);}});
+      actions.append(share);
     }
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.setAttribute("readonly", "");
-    Object.assign(textarea.style, {
-      position: "fixed", left: "-9999px", top: "0", opacity: "0"
-    });
-    document.body.appendChild(textarea);
-    textarea.select();
-    const copied = document.execCommand("copy");
-    textarea.remove();
-    if (!copied) throw new Error("clipboard_copy_failed");
+    actions.append(save,close);panel.append(heading,preview,actions);overlay.appendChild(panel);
+    overlay.addEventListener("click",event=>{if(event.target===overlay)dispose();});
+    document.body.appendChild(overlay);
   }
 
   async function shareOverallInspectionJpeg() {
-    if (!currentWorkbook || selectedSheet !== "전체" || historyView || !renderedTable || !tableStage) {
-      throw new Error("전체 시트를 먼저 열어 주세요.");
-    }
-    if (shareButton) shareButton.disabled = true;
-    const previousScale = viewScale;
-    let svgUrl = null;
-    let jpegUrl = null;
-    try {
-      // 원본 셀 크기로 복제한 뒤 최종 JPG를 35% 표시 크기로 축소합니다.
-      viewScale = 1;
-      applyTableScale();
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-
-      const clone = renderedTable.cloneNode(true);
-      clone.querySelector(".inspection-sheet-navigation")?.remove();
-      clone.style.transform = "none";
-      clone.style.transformOrigin = "top left";
-      clone.style.width = "max-content";
-      clone.style.height = "auto";
-      clone.style.overflow = "visible";
-      clone.style.position = "relative";
-      clone.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
-      const overlayClone = borderOverlay?.cloneNode(true);
-      if (overlayClone) clone.appendChild(overlayClone);
-
-      // 현재 화면에서 계산된 셀 색·글꼴·선 두께를 복제본에 인라인으로 보존합니다.
-      const copyComputedStyles = (source, target) => {
-        if (source.nodeType === Node.ELEMENT_NODE && target.nodeType === Node.ELEMENT_NODE) {
-          const computed = getComputedStyle(source);
-          for (let i = 0; i < computed.length; i++) {
-            const property = computed[i];
-            target.style.setProperty(property, computed.getPropertyValue(property), computed.getPropertyPriority(property));
-          }
+    if(!currentWorkbook||selectedSheet!=="전체"||historyView||!renderedTable||!tableStage)throw new Error("전체 시트를 먼저 열어 주세요.");
+    if(shareButton)shareButton.disabled=true;
+    const previousScale=viewScale;let svgUrl=null;
+    try{
+      viewScale=1;applyTableScale();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const clone=renderedTable.cloneNode(true);clone.querySelector(".inspection-sheet-navigation")?.remove();
+      Object.assign(clone.style,{transform:"none",transformOrigin:"top left",width:"max-content",height:"auto",overflow:"visible",position:"relative"});
+      clone.setAttribute("xmlns","http://www.w3.org/1999/xhtml");
+      const overlayClone=borderOverlay?borderOverlay.cloneNode(true):null;if(overlayClone)clone.appendChild(overlayClone);
+      const copyComputedStyles=(source,target)=>{
+        if(source.nodeType===Node.ELEMENT_NODE&&target.nodeType===Node.ELEMENT_NODE){
+          const computed=getComputedStyle(source);
+          for(let i=0;i<computed.length;i++){const property=computed[i];target.style.setProperty(property,computed.getPropertyValue(property),computed.getPropertyPriority(property));}
         }
-        const sourceChildren = source.children || [];
-        const targetChildren = target.children || [];
-        for (let i = 0; i < Math.min(sourceChildren.length, targetChildren.length); i++) {
-          copyComputedStyles(sourceChildren[i], targetChildren[i]);
-        }
+        const sourceChildren=source.children||[],targetChildren=target.children||[];
+        for(let i=0;i<Math.min(sourceChildren.length,targetChildren.length);i++)copyComputedStyles(sourceChildren[i],targetChildren[i]);
       };
-      copyComputedStyles(renderedTable, clone);
-      if (borderOverlay && overlayClone) copyComputedStyles(borderOverlay, overlayClone);
-      clone.style.transform = "none";
-
-      const table = clone.querySelector(".inspection-calendar-table");
-      const heading = clone.querySelector(".inspection-calendar-heading");
-      const width = Math.ceil(Math.max(table?.scrollWidth || 0, table?.offsetWidth || 0, clone.scrollWidth || 0));
-      const height = Math.ceil(Math.max(clone.scrollHeight || 0,
-        (heading?.offsetHeight || 0) + (table?.offsetHeight || 0) + 4));
-      if (!width || !height) throw new Error("표 크기를 확인할 수 없습니다.");
-      clone.style.width = width + "px";
-      clone.style.height = height + "px";
-      const html = new XMLSerializer().serializeToString(clone);
-      const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '"><foreignObject x="0" y="0" width="100%" height="100%">' + html + '</foreignObject></svg>';
-      const svgBlob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-      svgUrl = URL.createObjectURL(svgBlob);
-      const image = new Image();
-      await new Promise((resolve, reject) => {
-        image.onload = resolve;
-        image.onerror = () => reject(new Error("표 이미지 변환에 실패했습니다."));
-        image.src = svgUrl;
-      });
-
-      // 35% 표시 크기를 2배 해상도로 출력합니다.
-      const outputScale = 0.7;
-      const canvas = document.createElement("canvas");
-      canvas.width = width * outputScale;
-      canvas.height = height * outputScale;
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("이미지 캔버스를 만들 수 없습니다.");
-      context.fillStyle = "#ffffff";
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.scale(outputScale, outputScale);
-      context.drawImage(image, 0, 0, width, height);
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.92));
-      if (!blob) throw new Error("JPG 인코딩에 실패했습니다.");
-
-      const fileName = "점검계획표_전체.jpg";
-      const file = new File([blob], fileName, { type: "image/jpeg" });
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: "전체 점검계획표" });
-      } else {
-        jpegUrl = URL.createObjectURL(blob);
-        const opened = window.open(jpegUrl, "_blank");
-        if (!opened) {
-          const anchor = document.createElement("a");
-          anchor.href = jpegUrl;
-          anchor.download = fileName;
-          document.body.appendChild(anchor);
-          anchor.click();
-          anchor.remove();
-        }
-      }
-      setStatus("전체 점검계획표 JPG 공유를 준비했습니다.");
-    } finally {
-      if (svgUrl) URL.revokeObjectURL(svgUrl);
-      if (jpegUrl) setTimeout(() => URL.revokeObjectURL(jpegUrl), 60000);
-      viewScale = previousScale;
-      applyTableScale();
-      if (shareButton) shareButton.disabled = false;
-    }
+      copyComputedStyles(renderedTable,clone);if(borderOverlay&&overlayClone)copyComputedStyles(borderOverlay,overlayClone);
+      clone.style.transform="none";
+      const table=clone.querySelector(".inspection-calendar-table"),heading=clone.querySelector(".inspection-calendar-heading");
+      const width=Math.ceil(Math.max(table?table.scrollWidth:0,table?table.offsetWidth:0,clone.scrollWidth||0));
+      const height=Math.ceil(Math.max(clone.scrollHeight||0,((heading?heading.offsetHeight:0)+(table?table.offsetHeight:0)+4)));
+      if(!width||!height)throw new Error("표 크기를 확인할 수 없습니다.");
+      clone.style.width=width+"px";clone.style.height=height+"px";
+      const html=new XMLSerializer().serializeToString(clone);
+      const svg='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'"><foreignObject x="0" y="0" width="100%" height="100%">'+html+'</foreignObject></svg>';
+      svgUrl=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml;charset=utf-8"}));
+      const image=new Image();
+      await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error("표 이미지 변환에 실패했습니다."));image.src=svgUrl;});
+      const outputScale=.7,canvas=document.createElement("canvas");
+      canvas.width=Math.max(1,Math.round(width*outputScale));canvas.height=Math.max(1,Math.round(height*outputScale));
+      const context=canvas.getContext("2d");if(!context)throw new Error("이미지 캔버스를 만들 수 없습니다.");
+      context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);context.scale(outputScale,outputScale);context.drawImage(image,0,0,width,height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.92));if(!blob)throw new Error("JPG 인코딩에 실패했습니다.");
+      const file=new File([blob],"점검계획표_전체.jpg",{type:"image/jpeg"});
+      openInspectionJpegShareDialog(blob,file);setStatus("전체 점검계획표 JPG 공유창을 열었습니다.");
+    }finally{if(svgUrl)URL.revokeObjectURL(svgUrl);viewScale=previousScale;applyTableScale();if(shareButton)shareButton.disabled=false;}
   }
 
   function applyTableScale() {
