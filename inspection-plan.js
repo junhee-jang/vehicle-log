@@ -700,12 +700,12 @@
       borderOverlay.appendChild(line);
       drawn++;
     };
+    // 앱 구조선이 담당하는 세로 경계는 엑셀 굵은선 오버레이와 중복하지 않습니다.
+    const fixedStructureVerticalEdges = new Set();
     // 앱 고정 구조선: 엑셀의 셀 테두리 판정과 무관하게 달력 뼈대에 직접 그립니다.
     if (tableRect && tableRect.width && tableRect.height) {
       const fixedHeads = [...perimeterTable.querySelectorAll("thead tr:first-child th.inspection-fixed-head")];
       const lineWidth = 1;
-      // 앱 구조선이 담당하는 세로 경계는 엑셀 굵은선 오버레이와 중복하지 않습니다.
-      const fixedStructureVerticalEdges = new Set();
       const tableX = tableRect.left - stageRect.left;
       const tableY = tableRect.top - stageRect.top;
       const tableW = tableRect.width;
