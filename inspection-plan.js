@@ -50,7 +50,7 @@
   let renderSequence = 0;
   let pendingFile = null;
   let excelJsPromise = null;
-  let renderedTable = null, tableStage = null, borderOverlay = null, fitScale = 1, viewScale = 0.35, zoomLabel = null, scaleInitialized = true;
+  let renderedTable = null, tableStage = null, borderOverlay = null, fitScale = 1, viewScale = 0.35, zoomLabel = null, shareButton = null, scaleInitialized = true;
 
   let currentPlanMonth = "";
   let currentPlanRecord = null;
@@ -686,16 +686,50 @@
       bar = document.createElement("div");
       bar.id = "inspectionPlanZoom";
       bar.className = "inspection-zoom-controls";
-      const hint = document.createElement("span");
+      sheetHost.parentNode.insertBefore(bar, sheetHost);
+    }
+    let hint = bar.querySelector(".inspection-zoom-hint");
+    if (!hint) {
+      hint = document.createElement("span");
       hint.className = "inspection-zoom-hint";
       hint.textContent = "두 손가락으로 확대·축소";
+      bar.appendChild(hint);
+    }
+    zoomLabel = bar.querySelector(".inspection-zoom-label");
+    if (!zoomLabel) {
       zoomLabel = document.createElement("span");
       zoomLabel.className = "inspection-zoom-label";
-      bar.append(hint, zoomLabel);
-      sheetHost.parentNode.insertBefore(bar, sheetHost);
-    } else {
-      zoomLabel = bar.querySelector(".inspection-zoom-label");
+      bar.appendChild(zoomLabel);
     }
+    shareButton = bar.querySelector(".inspection-share-button");
+    if (!shareButton) {
+      shareButton = document.createElement("button");
+      shareButton.type = "button";
+      shareButton.className = "inspection-share-button";
+      shareButton.textContent = "공유";
+      shareButton.setAttribute("aria-label", "전체 점검계획표 JPG 공유");
+      Object.assign(shareButton.style, {
+        minWidth: "58px", minHeight: "34px", padding: "6px 12px",
+        border: "1px solid #526173", borderRadius: "8px",
+        background: "#293341", color: "#e8edf3",
+        fontSize: "12px", fontWeight: "750", whiteSpace: "nowrap"
+      });
+      shareButton.addEventListener("click", async () => {
+        try {
+          await shareOverallInspectionJpeg();
+        } catch (error) {
+          console.error("점검계획표 JPG 공유 실패", error);
+          if (error?.name !== "AbortError") setStatus("전체 점검계획표 JPG를 공유하지 못했습니다.", true);
+        }
+      });
+      bar.appendChild(shareButton);
+    }
+    bar.style.display = "flex";
+    bar.style.alignItems = "center";
+    bar.style.gap = "8px";
+    hint.style.flex = "1 1 auto";
+    zoomLabel.style.flex = "0 0 auto";
+    shareButton.hidden = selectedSheet !== "전체" || historyView;
     if (sheetHost.dataset.pinchZoomBound === "1") return;
     sheetHost.dataset.pinchZoomBound = "1";
     let startDistance = 0;
@@ -1002,9 +1036,108 @@
     }
     if (zoomLabel) zoomLabel.textContent =
       Math.round(viewScale * 100) + "% · " + selectedSheet +
-      " · □문구 " + textCandidates.length + " · 네모 " + squareMarks.length + "(" + squareSample + ")" +
-      " · 반기 " + halfYearCells.length + " · 굵은선 " + thickLines + " · 표시 " + drawn;
+      "";
   }
+  async function shareOverallInspectionJpeg() {
+    if (!currentWorkbook || selectedSheet !== "전체" || historyView || !renderedTable || !tableStage) {
+      throw new Error("전체 시트를 먼저 열어 주세요.");
+    }
+    if (shareButton) shareButton.disabled = true;
+    const previousScale = viewScale;
+    let svgUrl = null;
+    let jpegUrl = null;
+    try {
+      // 화면 배율과 무관하게 표 전체를 원래 크기로 복제합니다.
+      viewScale = 1;
+      applyTableScale();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+      const clone = renderedTable.cloneNode(true);
+      clone.querySelector(".inspection-sheet-navigation")?.remove();
+      clone.style.transform = "none";
+      clone.style.transformOrigin = "top left";
+      clone.style.width = "max-content";
+      clone.style.height = "auto";
+      clone.style.overflow = "visible";
+      clone.style.position = "relative";
+      const overlayClone = borderOverlay?.cloneNode(true);
+      if (overlayClone) clone.appendChild(overlayClone);
+
+      // 현재 화면에서 계산된 셀 색·글꼴·선 두께를 복제본에 인라인으로 보존합니다.
+      const copyComputedStyles = (source, target) => {
+        if (source.nodeType === Node.ELEMENT_NODE && target.nodeType === Node.ELEMENT_NODE) {
+          const computed = getComputedStyle(source);
+          for (let i = 0; i < computed.length; i++) {
+            const property = computed[i];
+            target.style.setProperty(property, computed.getPropertyValue(property), computed.getPropertyPriority(property));
+          }
+        }
+        const sourceChildren = source.children || [];
+        const targetChildren = target.children || [];
+        for (let i = 0; i < Math.min(sourceChildren.length, targetChildren.length); i++) {
+          copyComputedStyles(sourceChildren[i], targetChildren[i]);
+        }
+      };
+      copyComputedStyles(renderedTable, clone);
+      if (borderOverlay && overlayClone) copyComputedStyles(borderOverlay, overlayClone);
+
+      const table = clone.querySelector(".inspection-calendar-table");
+      const heading = clone.querySelector(".inspection-calendar-heading");
+      const width = Math.ceil(Math.max(table?.scrollWidth || 0, table?.offsetWidth || 0, clone.scrollWidth || 0));
+      const height = Math.ceil((heading?.offsetHeight || 0) + (table?.offsetHeight || 0) + 4);
+      if (!width || !height) throw new Error("표 크기를 확인할 수 없습니다.");
+      clone.style.width = width + "px";
+      clone.style.height = height + "px";
+      const html = new XMLSerializer().serializeToString(clone);
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '"><foreignObject x="0" y="0" width="100%" height="100%">' + html + '</foreignObject></svg>';
+      const svgBlob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+      svgUrl = URL.createObjectURL(svgBlob);
+      const image = new Image();
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = () => reject(new Error("표 이미지 변환에 실패했습니다."));
+        image.src = svgUrl;
+      });
+
+      const outputScale = 2;
+      const canvas = document.createElement("canvas");
+      canvas.width = width * outputScale;
+      canvas.height = height * outputScale;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("이미지 캔버스를 만들 수 없습니다.");
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.scale(outputScale, outputScale);
+      context.drawImage(image, 0, 0, width, height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.92));
+      if (!blob) throw new Error("JPG 인코딩에 실패했습니다.");
+
+      const fileName = "점검계획표_전체.jpg";
+      const file = new File([blob], fileName, { type: "image/jpeg" });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: "전체 점검계획표" });
+      } else {
+        jpegUrl = URL.createObjectURL(blob);
+        const opened = window.open(jpegUrl, "_blank");
+        if (!opened) {
+          const anchor = document.createElement("a");
+          anchor.href = jpegUrl;
+          anchor.download = fileName;
+          document.body.appendChild(anchor);
+          anchor.click();
+          anchor.remove();
+        }
+      }
+      setStatus("전체 점검계획표 JPG 공유를 준비했습니다.");
+    } finally {
+      if (svgUrl) URL.revokeObjectURL(svgUrl);
+      if (jpegUrl) setTimeout(() => URL.revokeObjectURL(jpegUrl), 60000);
+      viewScale = previousScale;
+      applyTableScale();
+      if (shareButton) shareButton.disabled = false;
+    }
+  }
+
   function applyTableScale() {
     if (!renderedTable || !tableStage) return;
     const scale = Math.min(1, Math.max(0.01, viewScale));
@@ -1125,6 +1258,7 @@
       button.setAttribute("aria-pressed",String(active));
     });
     updateSheetNavigation();
+    if (shareButton) shareButton.hidden = name !== "전체" || historyView;
     const isAll = name === "전체";
     const titleCell=sheet.getCell("B2");
     const titleText=cellText(titleCell) || cellText(workbook.getWorksheet("전체")?.getCell("B2")) || (workbookName||"점검계획표");
