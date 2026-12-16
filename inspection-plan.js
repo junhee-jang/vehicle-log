@@ -768,7 +768,7 @@
   }
   function updateHalfYearBorderOverlay() {
     if (!renderedTable || !tableStage) {
-      if (zoomLabel) zoomLabel.textContent = Math.round(viewScale * 100) + "% · 반기 0 · 표시 0";
+      if (zoomLabel) zoomLabel.textContent = Math.round(viewScale * 100) + "%";
       return;
     }
     if (!borderOverlay || borderOverlay.parentNode !== tableStage) {
