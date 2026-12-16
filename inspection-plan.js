@@ -246,6 +246,10 @@
     await originalWb.xlsx.load(await file.arrayBuffer());
 
     const originalName=file.name||"inspection-plan.xlsx";
+    const detectedMonth=detectWorkbookMonth(wb,originalName);
+    if(detectedMonth.month && detectedMonth.month!==month){
+      setStatus("엑셀 제목에서 "+detectedMonth.month.replace("-",".")+" 자료로 인식했습니다. 선택한 저장 월 "+month.replace("-",".")+"에 테스트 자료로 저장합니다.");
+    }
     // Storage object keys are ASCII-only; keep the user's original filename in the DB.
     const uniquePart=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);
     const filePath=teamId+"/"+month+"/"+uniquePart+".xlsx";
@@ -308,11 +312,11 @@
     uploadButton.classList.toggle("is-loaded",!!currentWorkbook);
   }
   function scheduleCellsForDay(sheet,day){
-    const header=sheet.getRow(5);let col=0;
-    for(let i=1;i<=sheet.columnCount;i++){if(Number(cellText(header.getCell(i)))===Number(day)){col=i;break;}}
+    const col=findDateColumn(sheet,day);
     if(!col)return [];
+    const firstDataRow=findDateHeaderInfo(sheet).row+1;
     const found=[];
-    for(let row=6;row<=sheet.rowCount;row++){
+    for(let row=firstDataRow;row<=sheet.rowCount;row++){
       const value=cellText(sheet.getRow(row).getCell(col));
       if(value)found.push({sheet_name:sheet.name,row,col,day:Number(day)});
     }
@@ -367,10 +371,6 @@
     if(oldPath&&oldPath!==path)await client.storage.from("inspection-plans").remove([oldPath]);
     return {path,oldPath};
   }
-  function findDateColumn(sheet,day){
-    for(let col=1;col<=sheet.columnCount;col++)if(Number(cellText(sheet.getRow(5).getCell(col)))===Number(day))return col;
-    return 0;
-  }
   function findCounterpart(item,sourceValue){
     const master=currentWorkbook.getWorksheet("전체");
     const sourceSheet=currentWorkbook.getWorksheet(item.sheet_name);
@@ -382,21 +382,22 @@
       equipment=cellText(master.getRow(item.row).getCell(4));
       const branchSheet=currentWorkbook.getWorksheet(branch);
       if(!branchSheet)return null;
-      for(let r=6;r<=branchSheet.rowCount;r++){
+      for(let r=findDateHeaderInfo(branchSheet).row+1;r<=branchSheet.rowCount;r++){
         if(cellText(branchSheet.getRow(r).getCell(2))===office&&cellText(branchSheet.getRow(r).getCell(3))===equipment){
-          const sourceCol=findDateColumn(branchSheet,Number(cellText(sourceSheet.getRow(5).getCell(item.col))));
-          const targetCol=findDateColumn(branchSheet,Number(cellText(sourceSheet.getRow(5).getCell(item.col))));
+          const sourceDay=findDayForColumn(sourceSheet,item.col);
+          const sourceCol=findDateColumn(branchSheet,sourceDay);
+          const targetCol=findDateColumn(branchSheet,sourceDay);
           if(sourceCol&&cellText(branchSheet.getRow(r).getCell(sourceCol))===sourceValue)return {sheet:branchSheet,row:r,sourceCol,targetCol:0};
         }
       }
     }else{
       office=cellText(sourceSheet.getRow(item.row).getCell(2));
       equipment=cellText(sourceSheet.getRow(item.row).getCell(3));
-      for(let r=6;r<=master.rowCount;r++){
+      for(let r=findDateHeaderInfo(master).row+1;r<=master.rowCount;r++){
         if(cellText(master.getRow(r).getCell(3))===office&&cellText(master.getRow(r).getCell(4))===equipment){
-          let rowBranch="";for(let k=r;k>=6&&!rowBranch;k--)rowBranch=cellText(master.getRow(k).getCell(2));
+          let rowBranch="";for(let k=r;k>=findDateHeaderInfo(master).row+1&&!rowBranch;k--)rowBranch=cellText(master.getRow(k).getCell(2));
           if(rowBranch===item.sheet_name){
-            const sourceCol=findDateColumn(master,Number(cellText(sourceSheet.getRow(5).getCell(item.col))));
+            const sourceCol=findDateColumn(master,findDayForColumn(sourceSheet,item.col));
             if(sourceCol&&cellText(master.getRow(r).getCell(sourceCol))===sourceValue)return {sheet:master,row:r,sourceCol,targetCol:0};
           }
         }
@@ -957,6 +958,48 @@
     if (typeof cell.value === "object" && cell.value.result != null) return String(cell.value.result);
     return String(cell.text || cell.value || "").trim();
   }
+
+  // 날짜 머리글은 특정 행 번호가 아니라 실제 1~31 날짜가 놓인 행으로 찾습니다.
+  function findDateHeaderInfo(sheet) {
+    let best = { row: 5, count: 0, columns: [] };
+    const maxRow = Math.min(12, sheet?.rowCount || 12);
+    for (let rowNumber = 1; rowNumber <= maxRow; rowNumber++) {
+      const columns = [], seenDays = new Set();
+      for (let col = 1; col <= (sheet?.columnCount || 0); col++) {
+        const raw = cellText(sheet.getRow(rowNumber).getCell(col)).trim();
+        if (!/^\\d{1,2}$/.test(raw)) continue;
+        const day = Number(raw);
+        if (day < 1 || day > 31 || seenDays.has(day)) continue;
+        seenDays.add(day);
+        columns.push({ day, col });
+      }
+      if (columns.length > best.count) best = { row: rowNumber, count: columns.length, columns };
+    }
+    return best.count >= 10 ? best : { row: 5, count: 0, columns: [] };
+  }
+
+  function findPlanMonthInText(value) {
+    const text = String(value || "");
+    let match = text.match(/(20\\d{2})\\s*년\\s*(0?[1-9]|1[0-2])\\s*월/);
+    if (!match) match = text.match(/(20\\d{2})[-._ ](0?[1-9]|1[0-2])(?:\\D|$)/);
+    return match ? match[1] + "-" + String(Number(match[2])).padStart(2, "0") : "";
+  }
+
+  function detectWorkbookMonth(wb, fileName = "") {
+    const allSheet = wb?.getWorksheet("전체");
+    const title = cellText(allSheet?.getCell("B2")) ||
+      cellText(wb?.worksheets?.[0]?.getCell("B2"));
+    return { month: findPlanMonthInText(title) || findPlanMonthInText(fileName), title };
+  }
+
+  function findDateColumn(sheet, day) {
+    const found = findDateHeaderInfo(sheet).columns.find(item => item.day === Number(day));
+    return found?.col || 0;
+  }
+
+  function findDayForColumn(sheet, col) {
+    return findDateHeaderInfo(sheet).columns.find(item => item.col === Number(col))?.day || 0;
+  }
   function scheduleKind(value) {
     const v=String(value||"");
     if (/□|반기/.test(v)) return "half";
@@ -979,12 +1022,9 @@
     const isAll = name === "전체";
     const titleCell=sheet.getCell("B2");
     const titleText=cellText(titleCell) || cellText(workbook.getWorksheet("전체")?.getCell("B2")) || (workbookName||"점검계획표");
-    const headerRow=sheet.getRow(5);
-    const dateColumns=[];
-    for(let col=1;col<=sheet.columnCount;col++){
-      const n=Number(cellText(headerRow.getCell(col)));
-      if(Number.isInteger(n)&&n>=1&&n<=31) dateColumns.push({day:n,col});
-    }
+    const dateHeader=findDateHeaderInfo(sheet);
+    const headerRow=sheet.getRow(dateHeader.row);
+    const dateColumns=dateHeader.columns;
     const leftColumns=isAll?["B","C","D"]:["B","C"];
     const labels=isAll?["지사","영업소","설비"]:["영업소","설비"];
     const table=document.createElement("table");
@@ -1007,7 +1047,7 @@
     thead.appendChild(hr);table.appendChild(thead);
     const tbody=document.createElement("tbody");
     const merges=(sheet.model.merges||[]).map(x=>{const m=x.match(/([A-Z]+)(\d+):([A-Z]+)(\d+)/);return m?{start:Number(m[2]),end:Number(m[4]),startCol:lettersToNumber(m[1]),endCol:lettersToNumber(m[3]),col:m[1]}:null;}).filter(Boolean);
-    const firstDataRow=6;
+    const firstDataRow=dateHeader.row+1;
     for(let r=firstDataRow;r<=sheet.rowCount;r++){
       const row=sheet.getRow(r);
       const labelValues=leftColumns.map(c=>cellText(row.getCell(c)));
@@ -1301,7 +1341,8 @@
     const branchBottomSeparatorKeys = new Map();
     const results = [];
     const readDateColumns = sheet => {
-      const header = sheet.getRow(5), columns = [];
+      const headerInfo=findDateHeaderInfo(sheet);
+      const header = sheet.getRow(headerInfo.row), columns = [];
       for (let col = 1; col <= sheet.columnCount; col++) {
         const raw = cellText(header.getCell(col)).trim();
         if (!/^\d{1,2}$/.test(raw)) continue;
@@ -1310,6 +1351,7 @@
       }
       return columns;
     };
+    const firstDataRowFor = sheet => findDateHeaderInfo(sheet).row + 1;
     const mergedValue = cell => cell && cell.isMerged && cell.master ? cell.master : cell;
     const label = (sheet, row, col) => cellText(mergedValue(sheet.getRow(row).getCell(col))).trim();
     const widthStyle = width => width >= 3 ? "thick" : width >= 2 ? "medium" : "thin";
@@ -1328,7 +1370,7 @@
       const dateCols = readDateColumns(sheet), rows = [], horizontal = [], vertical = [];
       const officeCol = sheet.name === "전체" ? 3 : 2;
       const equipmentCol = sheet.name === "전체" ? 4 : 3;
-      for (let row = 6; row <= sheet.rowCount; row++) {
+      for (let row = firstDataRowFor(sheet); row <= sheet.rowCount; row++) {
         const office = label(sheet, row, officeCol);
         const equipment = label(sheet, row, equipmentCol);
         if (!office || !equipment) continue;
@@ -1586,7 +1628,7 @@
         } : null;
       }).filter(Boolean);
       const handled = new Set();
-      for (let row = 5; row <= sheet.rowCount; row++) {
+      for (let row = findDateHeaderInfo(sheet).row; row <= sheet.rowCount; row++) {
         const merge = merges.find(m => m.startCol === equipmentCol &&
           row >= m.startRow && row <= m.endRow && m.endCol > equipmentCol);
         const equipmentCell = sheet.getRow(row).getCell(equipmentCol);
@@ -1612,8 +1654,9 @@
       const leftCols = isAllSheet ? [2, 3, 4] : [2, 3];
       const dateCols = readDateColumns(sheet);
       const lastDateCol = dateCols[dateCols.length - 1]?.col;
-      let lastRow = 5;
-      for (let row = 6; row <= sheet.rowCount; row++) {
+      const headerRowNumber=findDateHeaderInfo(sheet).row;
+      let lastRow = headerRowNumber;
+      for (let row = headerRowNumber+1; row <= sheet.rowCount; row++) {
         const hasLabel = leftCols.some(col => cellText(sheet.getRow(row).getCell(col)).trim());
         const hasSchedule = dateCols.some(({col}) => cellText(sheet.getRow(row).getCell(col)).trim());
         if (hasLabel || hasSchedule) lastRow = row;
@@ -1621,7 +1664,7 @@
       return {sheet, dateCols, lastDateCol, lastRow, leftCols};
     });
     const bottomEvidence = renderedPerimeters.flatMap(item => {
-      if (item.lastRow <= 5) return [];
+      if (item.lastRow <= findDateHeaderInfo(item.sheet).row) return [];
       const widths = [];
       for (let col = item.leftCols[0]; col <= (item.lastDateCol || item.leftCols[item.leftCols.length - 1]); col++) {
         widths.push(borderWidthPx(item.sheet.getRow(item.lastRow).getCell(col).border?.bottom));
@@ -1639,10 +1682,11 @@
     };
     renderedPerimeters.forEach(item => {
       const {sheet, dateCols, lastDateCol, lastRow, leftCols} = item;
-      if (!lastDateCol || lastRow <= 5) return;
+      const headerRowNumber=findDateHeaderInfo(sheet).row;
+      if (!lastDateCol || lastRow <= headerRowNumber) return;
       // 헤더부터 실제 마지막 표시 행까지 오른쪽 외곽선을 연결합니다.
-      setOuterSide(sheet.getRow(5).getCell(lastDateCol), "right", Math.max(1, sharedOuterRightWidth));
-      for (let row = 6; row <= lastRow; row++) {
+      setOuterSide(sheet.getRow(headerRowNumber).getCell(lastDateCol), "right", Math.max(1, sharedOuterRightWidth));
+      for (let row = headerRowNumber+1; row <= lastRow; row++) {
         const hasLabel = leftCols.some(col => cellText(sheet.getRow(row).getCell(col)).trim());
         const hasSchedule = dateCols.some(({col}) => cellText(sheet.getRow(row).getCell(col)).trim());
         // 실제 표 행만 외곽선을 연결하고, 완전히 빈 행에는 새 굵은선을 만들지 않습니다.
@@ -1666,7 +1710,7 @@
       const lastDateCol = dateCols[dateCols.length - 1].col;
       const officeCol = sheet.name === "전체" ? 3 : 2;
       const equipmentCol = sheet.name === "전체" ? 4 : 3;
-      for (let row = 6; row <= lastRow; row++) {
+      for (let row = findDateHeaderInfo(sheet).row+1; row <= lastRow; row++) {
         const office = label(sheet, row, officeCol);
         const equipment = label(sheet, row, equipmentCol);
         if (!office || !equipment) continue;
