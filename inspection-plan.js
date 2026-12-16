@@ -451,6 +451,11 @@
     });
     if(hasDeviationOnTargetDay){
       const targetKeys=new Set(targetDayCells.map(cellKey));
+      targetDayCells.forEach(x=>{
+        const xSheet=currentWorkbook.getWorksheet(x.sheet_name);
+        const counterpartCell=findCounterpart(x,cellText(xSheet.getRow(x.row).getCell(x.col)));
+        if(counterpartCell)targetKeys.add(cellKey({sheet_name:counterpartCell.sheet.name,row:counterpartCell.row,col:counterpartCell.sourceCol}));
+      });
       nextPending=nextPending.filter(x=>!targetKeys.has(cellKey(x)));
     }else{
       targetDayCells.forEach(x=>addPending(nextPending,x));
