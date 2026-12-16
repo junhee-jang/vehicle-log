@@ -732,7 +732,6 @@
         const equipmentBottom = technicalRow ? technicalRow.getBoundingClientRect().bottom - stageRect.top : tableY + tableH;
         drawFixedStructureLine(equipmentEdge - lineWidth / 2, tableY, lineWidth, Math.max(0, equipmentBottom - tableY));
       }
-      }
     }
     if (lowZoom) {
       // 원본 엑셀에서 굵게 지정한 모든 테두리(지사/영업소/설비 구분선 포함)를
