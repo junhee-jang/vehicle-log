@@ -728,7 +728,9 @@
           if (sourceWidth < 2) return;
           // 마지막 날짜 열의 오른쪽은 표 외곽선 오버레이 한 줄만 담당합니다.
           if (orientation === "vertical" && side === "Right" &&
-              cell.matches("td.inspection-calendar-cell") && Number(cell.dataset.day) === maxRenderedDay) return;
+              ((cell.matches("td.inspection-calendar-cell") && Number(cell.dataset.day) === maxRenderedDay) ||
+               (cell.matches("th.inspection-day-head") &&
+                cell === renderedTable.querySelector("thead tr")?.lastElementChild))) return;
           let left, top, width, height, key;
           if (orientation === "horizontal") {
             // 가로 굵은선의 양 끝을 0.5px만 연장해 일반 세로선과 틈 없이 만나게 합니다.
@@ -859,9 +861,14 @@
       const headerLastCellRight = headerLastCell?.getBoundingClientRect().right || 0;
       // 본문 마지막 날짜 셀의 실제 경계를 기준으로 고정해 헤더 폭 차이로 생기는 흰 틈을 막습니다.
       const outerRight = lastDateCellRight || headerLastCellRight;
-      const outerRightSourceWidth = lastDateCells.reduce((width, cell) =>
+      // 반기 네모의 오른쪽 변은 외곽선 굵기 산정에서 제외합니다.
+      const ordinaryLastDateCells = lastDateCells.filter(cell =>
+        !cell.classList.contains("inspection-halfyear-cell"));
+      const outerRightSourceWidth = ordinaryLastDateCells.reduce((width, cell) =>
         Math.max(width, Number(cell.dataset.inspectionBaseBorderRightWidth) || 0), 0);
-      const perimeterRightWidth = Math.max(1, outerRightSourceWidth * viewScale);
+      // 60% 미만에서는 외곽선도 굵은선 보강 레이어와 동일한 1px로 통일해
+      // 35% 화면에서 월말 선만 유독 굵어 보이는 현상과 이중 렌더링을 막습니다.
+      const perimeterRightWidth = lowZoom ? 1 : Math.max(1, outerRightSourceWidth * viewScale);
       const perimeterRight = document.createElement("span");
       Object.assign(perimeterRight.style, {
         position: "absolute",
