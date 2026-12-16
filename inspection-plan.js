@@ -1075,20 +1075,33 @@
     const sourceSheet = workbook.getWorksheet("전체");
     if (!sourceSheet) throw new Error("복사할 전체 시트 데이터가 없습니다.");
 
-    // 원본 워크시트의 실제 행 번호를 유지해 빈 행과 병합 셀 위치가 밀리지 않게 합니다.
+    // 원본 워크시트의 실제 행 번호와 병합 위치를 유지해 붙여넣기 범위가 밀리지 않게 합니다.
     const dateHeader = findDateHeaderInfo(sourceSheet);
     if (!dateHeader.columns.length) throw new Error("날짜 열을 찾을 수 없습니다.");
     const columns = [2, 3, 4, ...dateHeader.columns.map(item => item.col)];
+    const merges = (sourceSheet.model.merges || []).map(range => {
+      const match = String(range).match(/^([A-Z]+)(\\d+):([A-Z]+)(\\d+)$/);
+      return match ? {
+        startRow: Number(match[2]), endRow: Number(match[4]),
+        startCol: lettersToNumber(match[1]), endCol: lettersToNumber(match[3])
+      } : null;
+    }).filter(Boolean);
+    const readValue = (rowNumber, column) => {
+      const merge = merges.find(item =>
+        rowNumber >= item.startRow && rowNumber <= item.endRow &&
+        column >= item.startCol && column <= item.endCol);
+      if (merge && (rowNumber !== merge.startRow || column !== merge.startCol)) return "";
+      return cellText(sourceSheet.getRow(rowNumber).getCell(column));
+    };
     const values = [
       ["지사", "영업소", "설비", ...dateHeader.columns.map(item => String(item.day))]
     ];
     for (let rowNumber = dateHeader.row + 1; rowNumber <= sourceSheet.rowCount; rowNumber++) {
-      const row = sourceSheet.getRow(rowNumber);
-      values.push(columns.map(column => cellText(row.getCell(column))));
+      values.push(columns.map(column => readValue(rowNumber, column)));
     }
     const text = values.map(row =>
-      row.map(value => String(value ?? "").replace(/[\t\r\n]+/g, " ")).join("\t")
-    ).join("\r\n");
+      row.map(value => String(value ?? "").replace(/[\\t\\r\\n]+/g, " ")).join("\\t")
+    ).join("\\r\\n");
     if (!text) throw new Error("복사할 셀 데이터가 없습니다.");
 
     if (navigator.clipboard?.writeText) {
