@@ -5,14 +5,6 @@
   const fileInput = $("inspectionPlanFile");
   const status = $("inspectionPlanStatus");
   const sheetHost = $("inspectionPlanSheet");
-  const diagnosisPanel = document.createElement("section");
-  diagnosisPanel.className = "inspection-border-diagnosis";
-  diagnosisPanel.setAttribute("aria-live", "polite");
-  diagnosisPanel.innerHTML = '<div class="inspection-border-diagnosis-title">원본 엑셀 테두리 진단</div><div class="inspection-border-diagnosis-summary">엑셀을 불러오면 시트 간 차이를 분석합니다.</div><div class="inspection-border-diagnosis-list"></div>';
-  status.insertAdjacentElement("afterend", diagnosisPanel);
-  const diagnosisStyle = document.createElement("style");
-  diagnosisStyle.textContent = '.inspection-border-diagnosis{margin:8px 0 12px;padding:10px 12px;border:1px solid #394657;border-radius:9px;background:#171d26;color:#dbe4ee;font-size:12px}.inspection-border-diagnosis-title{font-weight:800;margin-bottom:5px}.inspection-border-diagnosis-summary{color:#aeb9c7;line-height:1.5}.inspection-border-diagnosis-list{display:grid;gap:5px;margin-top:7px}.inspection-border-diagnosis-item{padding:6px 8px;border-radius:6px;background:#222b37;line-height:1.45}.inspection-border-diagnosis-item strong{color:#f3c879}.inspection-border-diagnosis-empty{color:#8fd3b2;margin-top:5px}';
-  document.head.appendChild(diagnosisStyle);
   const navigation = document.createElement("div");
   navigation.className = "inspection-sheet-navigation";
   navigation.setAttribute("aria-label", "엑셀 시트 이동");
@@ -205,7 +197,7 @@
       const latest=historyRecords.filter(x=>!x.is_undone).sort((a,b)=>Number(b.action_index)-Number(a.action_index))[0];
       pendingCells=Array.isArray(latest?.pending_after)?latest.pending_after:[];
       originalWorkbook=originalWb;
-      showWorkbook(editedWb,record.file_name);
+      showWorkbook(editedWb,record.file_name,{classificationWorkbook:originalWb,replayHalfYearMoves:true});
       currentWorkbook=editedWb;
       uploadButton.classList.add("is-loaded");
       historyButton.disabled=!activeHistory().length;
@@ -291,7 +283,7 @@
     monthInput.value=month;
     rememberMonth(month,teamId);
     originalWorkbook=originalWb;
-    showWorkbook(wb,originalName);
+    showWorkbook(wb,originalName,{classificationWorkbook:originalWb});
     currentWorkbook=wb;
     historyRecords=[]; pendingCells=[]; historyView=false;
     historyButton.disabled=true; undoButton.disabled=true;
@@ -564,7 +556,7 @@
       const previous=activeHistory().sort((a,b)=>Number(b.action_index)-Number(a.action_index))[0];
       pendingCells=previous?.pending_after||latest.pending_before||[];
       selectedCell=null;
-      showWorkbook(currentWorkbook,workbookName);
+      showWorkbook(currentWorkbook,workbookName,{reclassifyHalfYear:false});
       setStatus("가장 최근 일정 이동을 되돌렸습니다.");
     }catch(error){setStatus(error.message||"되돌리기에 실패했습니다.",true);}
     finally{moveBusy=false;updateActionButtons();}
@@ -1616,39 +1608,36 @@
     window.inspectionPlanBorderRenderMode = "native-calendar-v1";
     return results;
   }
-  function showWorkbook(wb, name) {
+  function showWorkbook(wb, name, options={}) {
     workbook=wb; currentWorkbook=wb; workbookName=name; selectedSheet=wb.worksheets[0]?.name || "";
-    // 원본 진단을 기록한 뒤, 현재 표시용 워크북의 날짜 칸에만 지사별 반기 기준을 적용합니다.
-    const borderFindings = diagnoseWorkbookBorders(wb);
-    const halfYearBorderResults = normalizeBranchHalfYearBorders(wb);
-    currentHalfYearCellKeys = window.inspectionPlanHalfYearCellKeys || new Set();
-    window.inspectionPlanBorderDiagnosis = borderFindings;
-    window.inspectionPlanHalfYearBorderResults = halfYearBorderResults;
-    console.info("[점검계획표 테두리 진단] 보정 전 원본", borderFindings);
-    console.info("[점검계획표 반기 테두리 판정] 지사별 날짜 칸", halfYearBorderResults);
-    const diagnosisTitle = diagnosisPanel.querySelector(".inspection-border-diagnosis-title");
-    const diagnosisSummary = diagnosisPanel.querySelector(".inspection-border-diagnosis-summary");
-    const diagnosisList = diagnosisPanel.querySelector(".inspection-border-diagnosis-list");
-    diagnosisTitle.textContent = "가로·세로 기준선 및 반기 네모 판정";
-    diagnosisSummary.textContent = "앱이 달력 격자와 외곽선을 먼저 생성합니다. 원본 엑셀은 굵은선 위치 확인에만 사용하며, 서로 다른 영업소의 같은 설비에서 완전한 네 방향 테두리가 3칸 이상 확인된 경우에만 반기 네모를 생성합니다. 가로 구조 구분선은 별도로 판정해 반기 여부와 관계없이 유지합니다. 원본 셀 테두리는 화면에 직접 복사하거나 수정하지 않습니다.";
-    diagnosisList.replaceChildren();
-    halfYearBorderResults.forEach(result => {
-      const item = document.createElement("div");
-      item.className = "inspection-border-diagnosis-item";
-      const label = document.createElement("strong");
-      label.textContent = result.sheet.replace(/\(\d+\)$/, "") + " · 반기 후보 " + result.candidateCells + "칸 · " + result.decision;
-      const detail = document.createElement("div");
-      detail.textContent = "가로 기준 " + result.horizontalBase + " · 세로 기준 " + result.verticalBase + " · 네모 생성 " + result.retainedCells + "칸 · 날짜 격자 정리 " + result.softenedCells + "칸";
-      item.append(label, detail);
-      diagnosisList.appendChild(item);
-    });
+    if (options.reclassifyHalfYear !== false) {
+      // 반기 판정과 지사 구분선은 최초 엑셀 원본을 기준으로 한 번만 계산합니다.
+      // 저장된 수정본을 다시 열 때는 원본 판정에 실제 이동 이력만 순서대로 반영합니다.
+      const classificationWorkbook = options.classificationWorkbook || originalWorkbook || wb;
+      normalizeBranchHalfYearBorders(classificationWorkbook);
+      currentHalfYearCellKeys = new Set(window.inspectionPlanHalfYearCellKeys || []);
+      if (options.replayHalfYearMoves) {
+        historyRecords
+          .filter(record => !record.is_undone)
+          .slice()
+          .sort((a,b) => Number(a.action_index)-Number(b.action_index))
+          .forEach(record => (record.before_state?.half_year_moves || []).forEach(move => {
+            currentHalfYearCellKeys.delete(move.source_key);
+            currentHalfYearCellKeys.add(move.target_key);
+          }));
+      }
+      window.inspectionPlanHalfYearCellKeys = currentHalfYearCellKeys;
+    } else {
+      // 되돌리기·화면 재표시에서는 재판정하지 않고 현재 반기 위치를 그대로 유지합니다.
+      window.inspectionPlanHalfYearCellKeys = currentHalfYearCellKeys;
+    }
     historyView=false; selectedCell=null;
     historyButton.textContent="변경이력 보기";
     tabs.replaceChildren();
     wb.worksheets.forEach(sheet=>{
       const button=document.createElement("button");
       button.type="button";button.dataset.sheetName=sheet.name;
-      button.textContent=sheet.name.replace(/\(\d+\)$/, "");
+      button.textContent=sheet.name.replace(/\\(\\d+\\)$/, "");
       button.addEventListener("click",()=>renderSheet(sheet.name));
       tabs.appendChild(button);
     });
@@ -1660,10 +1649,7 @@
     if(nextSheetButton) nextSheetButton.onclick=()=>{const names=sheetNames(),index=names.indexOf(selectedSheet);if(index>=0&&index<names.length-1)renderSheet(names[index+1]);};
     if(lastSheetButton) lastSheetButton.onclick=()=>renderSheet(sheetNames()[sheetNames().length-1]);
     if(selectedSheet) renderSheet(selectedSheet);
-    const halfYearSummary = halfYearBorderResults.map(item =>
-      item.sheet.replace(/\(\d+\)$/, "") + " " + item.candidateCells + "칸 " + item.decision
-    ).join(" · ");
-    setStatus(name + " 불러오기 완료 · 앱 기본 달력 생성 · 원본 굵은선 위치 분석 · 반기 네모 " + halfYearBorderResults.reduce((sum,item)=>sum+item.retainedCells,0) + "칸 · 원본 비교 " + borderFindings.length + "건");
+    setStatus(name + " 불러오기 완료 · 반기 판정 유지 · 수정된 일정 반영");
   }
   monthInput.addEventListener("change",()=>loadSavedMonth(monthInput.value));
   historyButton.addEventListener("click",()=>{
@@ -1672,10 +1658,7 @@
     workbook=historyView?originalWorkbook:currentWorkbook;
     if (historyView) {
       // 원본 이력 화면은 진단만 수행하고 원본 워크북의 테두리를 변경하지 않습니다.
-      window.inspectionPlanBorderDiagnosis = diagnoseWorkbookBorders(originalWorkbook);
-      window.inspectionPlanHalfYearBorderResults = [];
       window.inspectionPlanHalfYearCellKeys = new Set();
-      console.info("[원본 이력 테두리 진단]", window.inspectionPlanBorderDiagnosis);
     } else {
       window.inspectionPlanHalfYearCellKeys = currentHalfYearCellKeys;
     }
