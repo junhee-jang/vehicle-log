@@ -855,7 +855,8 @@
       }, tableRect.right);
       const headerLastCell = renderedTable.querySelector("thead tr")?.lastElementChild;
       const headerLastCellRight = headerLastCell?.getBoundingClientRect().right || 0;
-      const outerRight = Math.max(lastDateCellRight, headerLastCellRight);
+      // 본문 마지막 날짜 셀의 실제 경계를 기준으로 고정해 헤더 폭 차이로 생기는 흰 틈을 막습니다.
+      const outerRight = lastDateCellRight || headerLastCellRight;
       const outerRightSourceWidth = lastDateCells.reduce((width, cell) =>
         Math.max(width, Number(cell.dataset.inspectionBaseBorderRightWidth) || 0), 0);
       const perimeterRightWidth = Math.max(1, outerRightSourceWidth * viewScale);
