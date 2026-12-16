@@ -303,6 +303,28 @@
 
   function cellKey(item){return [item.sheet_name,item.row,item.col].join("|");}
   function cloneValue(value){return value==null?value:JSON.parse(JSON.stringify(value));}
+  function setCellBordersToNormal(cell){
+    const border=cloneValue(cell.border||cell.style?.border||{});
+    for(const side of ["top","right","bottom","left"]){
+      if(border[side])border[side]={...border[side],style:"thin"};
+    }
+    cell.border=border;
+  }
+  function transferScheduleCell(source,target,sourceItem,targetItem,halfYearMoves){
+    const sourceKey=cellKey(sourceItem),targetKey=cellKey(targetItem);
+    const isHalfYear=currentHalfYearCellKeys.has(sourceKey);
+    target.value=cloneValue(source.value);
+    target.style=cloneValue(source.style||{});
+    target.numFmt=source.numFmt;
+    if(isHalfYear){
+      setCellBordersToNormal(source);
+      halfYearMoves.push({source_key:sourceKey,target_key:targetKey});
+    }else{
+      setCellBordersToNormal(target);
+    }
+    source.value=null;
+    return isHalfYear;
+  }
   function snapshotCell(cell){return {value:cloneValue(cell.value),style:cloneValue(cell.style||{}),numFmt:cell.numFmt||null};}
   function restoreCell(cell,snapshot){cell.value=cloneValue(snapshot?.value??null);cell.style=cloneValue(snapshot?.style||{});if(snapshot?.numFmt)cell.numFmt=snapshot.numFmt;}
   function activeHistory(){return historyRecords.filter(x=>!x.is_undone);}
@@ -428,6 +450,7 @@
     const movedValue=cellText(source);
     const counterpart=findCounterpart(sourceItem,movedValue);
     let mirrorState=null;
+    const halfYearMoves=[];
     try{
       if(counterpart){
         const mirrorSource=counterpart.sheet.getRow(counterpart.row).getCell(counterpart.sourceCol);
@@ -435,15 +458,15 @@
         if(!mirrorTargetCol)throw new Error("연결된 지사 시트에서 이동 날짜 열을 찾지 못했습니다.");
         const mirrorTarget=counterpart.sheet.getRow(counterpart.row).getCell(mirrorTargetCol);
         if(cellText(mirrorTarget))throw new Error("연결된 지사 시트의 이동 날짜 칸에 다른 일정이 있어 안전하게 이동할 수 없습니다.");
-        const mirrorSourceDay=scheduleCellsForDay(counterpart.sheet,sourceItem.day);
-        const mirrorTargetDay=scheduleCellsForDay(counterpart.sheet,targetItem.day);
+        const mirrorSourceItem={sheet_name:counterpart.sheet.name,row:counterpart.row,col:counterpart.sourceCol};
+        const mirrorTargetItem={sheet_name:counterpart.sheet.name,row:counterpart.row,col:mirrorTargetCol};
         mirrorState={sheet_name:counterpart.sheet.name,row:counterpart.row,source_col:counterpart.sourceCol,target_col:mirrorTargetCol,
           source_before:snapshotCell(mirrorSource),target_before:snapshotCell(mirrorTarget)};
-        mirrorTarget.value=cloneValue(mirrorSource.value);mirrorTarget.style=cloneValue(mirrorSource.style||{});mirrorTarget.numFmt=mirrorSource.numFmt;mirrorSource.value=null;
+        transferScheduleCell(mirrorSource,mirrorTarget,mirrorSourceItem,mirrorTargetItem,halfYearMoves);
         mirrorState.source_after=snapshotCell(mirrorSource);mirrorState.target_after=snapshotCell(mirrorTarget);
 
       }
-      target.value=cloneValue(source.value);target.style=cloneValue(source.style||{});target.numFmt=source.numFmt;source.value=null;
+      transferScheduleCell(source,target,sourceItem,targetItem,halfYearMoves);
       const afterSource=snapshotCell(source),afterTarget=snapshotCell(target);
       const officeCell=sheet.getRow(sourceItem.row).getCell(sheet.name==="전체"?3:2);
       const equipmentCell=sheet.getRow(sourceItem.row).getCell(sheet.name==="전체"?4:3);
@@ -451,13 +474,18 @@
         plan_id:currentPlanRecord.id,team_id:teamId,plan_month:monthDate(currentPlanMonth),
         sheet_name:sourceItem.sheet_name,source_row:sourceItem.row,source_col:sourceItem.col,source_day:sourceItem.day,
         target_col:targetItem.col,target_day:targetItem.day,office_name:cellText(officeCell),equipment_name:cellText(equipmentCell),
-        moved_value:movedValue,before_state:{source:beforeSource,target:beforeTarget,mirrors:mirrorState?[mirrorState]:[]},
+        moved_value:movedValue,before_state:{source:beforeSource,target:beforeTarget,mirrors:mirrorState?[mirrorState]:[],half_year_moves:halfYearMoves},
         after_state:{source:afterSource,target:afterTarget,mirrors:mirrorState?[mirrorState]:[]},
         pending_before:pendingBefore,pending_after:nextPending,created_by:userId
       }).select().single();
       if(historyError)throw historyError;
       try{await persistEditedWorkbook(currentWorkbook);}
       catch(saveError){await client.from("inspection_plan_change_history").delete().eq("id",history.id);throw saveError;}
+      halfYearMoves.forEach(move=>{
+        currentHalfYearCellKeys.delete(move.source_key);
+        currentHalfYearCellKeys.add(move.target_key);
+      });
+      window.inspectionPlanHalfYearCellKeys=currentHalfYearCellKeys;
       historyRecords=[...historyRecords,history];pendingCells=nextPending;selectedCell=null;
       // 이동 후에는 showWorkbook()을 호출하지 않습니다.
       // showWorkbook() 자체가 첫 시트를 렌더링하므로 이어서 renderSheet()를 호출하면
@@ -1141,7 +1169,7 @@
           chip.className="inspection-event inspection-event-"+kind;
           chip.textContent=value
             .replace(/^입(\d+\(편\))$/, "입\n$1")
-            .replace(/^(입\d+)\s+(사무실)$/, "$1\n$2");
+            .replace(/^(입구\d{2})\s*(.+)$/, "$1\n$2");
           chip.title=day+"일 · "+value.replace(/\n/g," / ");
           if(/기술\s*직무\s*교육/.test(value))td.classList.add("inspection-technical-cell");
           td.appendChild(chip);
