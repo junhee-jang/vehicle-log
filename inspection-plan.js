@@ -315,7 +315,20 @@
       setCellBordersToNormal(target);
     }
     source.value=null;
+    if(isTechnicalTrainingItem(sourceItem)){
+      const clearedStyle=cloneValue(source.style||{});
+      delete clearedStyle.fill;
+      source.style=clearedStyle;
+    }
     return isHalfYear;
+  }
+  function isTechnicalTrainingItem(item){
+    const itemSheet=currentWorkbook?.getWorksheet(item.sheet_name);
+    if(!itemSheet)return false;
+    const equipmentCol=itemSheet.name==="전체"?4:3;
+    const equipment=cellText(itemSheet.getRow(item.row).getCell(equipmentCol));
+    const value=cellText(itemSheet.getRow(item.row).getCell(item.col));
+    return /기술\s*직무\s*교육/.test(equipment)||/기술\s*직무\s*교육/.test(value);
   }
   function snapshotCell(cell){return {value:cloneValue(cell.value),style:cloneValue(cell.style||{}),border:cloneValue(cell.border||{}),numFmt:cell.numFmt||null};}
   function restoreCell(cell,snapshot){
@@ -434,14 +447,18 @@
     const beforeSource=snapshotCell(source),beforeTarget=snapshotCell(target);
     const pendingBefore=cloneValue(pendingCells)||[];
     const targetDayCells=scheduleCellsForDay(sheet,targetItem.day);
+    const movedValue=cellText(source);
+    const equipmentCol=sheet.name==="전체"?4:3;
+    const equipmentName=cellText(sheet.getRow(sourceItem.row).getCell(equipmentCol));
+    const isIndependentMove=/이동식\\s*축중기|기술\\s*직무\\s*교육/.test(equipmentName)||/이동식\\s*축중기|기술\\s*직무\\s*교육/.test(movedValue);
     let nextPending=pendingCells.filter(x=>cellKey(x)!==cellKey(sourceItem));
-    // 같은 날짜에 여러 일정이 있어도 이동 때문에 남은 일정을 재배정 대상으로 만들지 않습니다.
-    // 다만 대상 날짜에 '(편)'을 포함한 일정이 있으면 해당 날짜의 배정필요 표시는 모두 해제합니다.
-    const hasDeviationOnTargetDay=targetDayCells.some(x=>{
+    // (편), 이동식 축중기, 기술직무교육은 점검 일정과 별개이므로 목적 날짜의 배정필요 판정에서 제외합니다.
+    // 원본 일정 자체가 (편)인 경우도 같은 예외로 처리합니다.
+    const hasDeviationOnTargetDay=/편/.test(movedValue)||targetDayCells.some(x=>{
       const xSheet=currentWorkbook.getWorksheet(x.sheet_name);
       return /편/.test(cellText(xSheet.getRow(x.row).getCell(x.col)));
     });
-    if(hasDeviationOnTargetDay){
+    if(isIndependentMove||hasDeviationOnTargetDay){
       const targetKeys=new Set(targetDayCells.map(cellKey));
       targetDayCells.forEach(x=>{
         const xSheet=currentWorkbook.getWorksheet(x.sheet_name);
@@ -457,7 +474,6 @@
         if(counterpartCell)addPending(nextPending,{sheet_name:counterpartCell.sheet.name,row:counterpartCell.row,col:counterpartCell.sourceCol,day:x.day});
       });
     }
-    const movedValue=cellText(source);
     const counterpart=findCounterpart(sourceItem,movedValue);
     let mirrorState=null;
     const halfYearMoves=[];
