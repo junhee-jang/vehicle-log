@@ -450,7 +450,7 @@
     const movedValue=cellText(source);
     const equipmentCol=sheet.name==="전체"?4:3;
     const equipmentName=cellText(sheet.getRow(sourceItem.row).getCell(equipmentCol));
-    const isIndependentMove=/이동식\\s*축중기|기술\\s*직무\\s*교육/.test(equipmentName)||/이동식\\s*축중기|기술\\s*직무\\s*교육/.test(movedValue);
+    const isIndependentMove=/이동식\s*축중기|기술\s*직무\s*교육/.test(equipmentName)||/이동식\s*축중기|기술\s*직무\s*교육/.test(movedValue);
     let nextPending=pendingCells.filter(x=>cellKey(x)!==cellKey(sourceItem));
     // (편), 이동식 축중기, 기술직무교육은 점검 일정과 별개이므로 목적 날짜의 배정필요 판정에서 제외합니다.
     // 원본 일정 자체가 (편)인 경우도 같은 예외로 처리합니다.
@@ -1070,7 +1070,7 @@
 
   function findPlanMonthInText(value) {
     const text = String(value || "");
-    let match = text.match(/(20\d{2})\\s*년\\s*(0?[1-9]|1[0-2])\\s*월/);
+    let match = text.match(/(20\d{2})\s*년\s*(0?[1-9]|1[0-2])\s*월/);
     if (!match) match = text.match(/(20\d{2})[-._ ](0?[1-9]|1[0-2])(?:\D|$)/);
     return match ? match[1] + "-" + String(Number(match[2])).padStart(2, "0") : "";
   }
@@ -1163,7 +1163,7 @@
         const officeIndex = isAll ? 1 : 0;
         if (i === officeIndex) {
           td.classList.add("inspection-office-label");
-          if ([...value.replace(/\\s/g, "")].length >= 4) td.classList.add("inspection-office-label-long");
+          if ([...value.replace(/\s/g, "")].length >= 4) td.classList.add("inspection-office-label-long");
         }
         if (i === leftColumns.length - 1) td.classList.add("inspection-equipment-label");
         td.textContent=value;
