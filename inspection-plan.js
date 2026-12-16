@@ -808,7 +808,7 @@
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const isLastDateColumn = Number(cell.dataset.day) === maxRenderedDay;
-        const bottomSharesSeparator = Number(cell.dataset.inspectionBaseBorderBottomWidth) >= 2;
+        const bottomSharesSeparator = cell.dataset.inspectionBranchBottomSeparator === "true";
         const frame = document.createElement("span");
         Object.assign(frame.style, {
           position: "absolute",
