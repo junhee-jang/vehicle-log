@@ -329,3 +329,8 @@
 
 /* v111: 35% 화면에서도 반기 프레임과 일정 글자가 선명하게 보이도록 보정 */
 .inspection-calendar-table .inspection-event{font-weight:800!important;}
+
+
+/* 점검계획표 v145: 앱 기본 격자 + 별도 판정된 구조 구분선 */
+.inspection-calendar-table .inspection-branch-separator>*{border-bottom-color:#050608!important}
+.inspection-calendar-table .inspection-equipment-label{border-right-color:#050608!important}
