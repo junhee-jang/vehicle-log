@@ -766,6 +766,7 @@
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const isLastDateColumn = Number(cell.dataset.day) === maxRenderedDay;
+        const bottomSharesSeparator = Number(cell.dataset.inspectionBaseBorderBottomWidth) >= 2;
         const frame = document.createElement("span");
         Object.assign(frame.style, {
           position: "absolute",
@@ -775,12 +776,27 @@
           height: rect.height + "px",
           boxSizing: "border-box",
           borderTop: "1px solid #050608",
-          borderBottom: "1px solid #050608",
+          borderBottom: bottomSharesSeparator ? "0" : "1px solid #050608",
           borderLeft: "1px solid #050608",
           borderRight: isLastDateColumn ? "0" : "1px solid #050608",
           pointerEvents: "none"
         });
         borderOverlay.appendChild(frame);
+        if (bottomSharesSeparator) {
+          const sourceWidth = Number(cell.dataset.inspectionBaseBorderBottomWidth) || 1;
+          const lineHeight = Math.max(1, sourceWidth * viewScale);
+          const bottomLine = document.createElement("span");
+          Object.assign(bottomLine.style, {
+            position: "absolute",
+            left: (rect.left - stageRect.left) + "px",
+            top: (rect.bottom - stageRect.top - lineHeight / 2) + "px",
+            width: rect.width + "px",
+            height: lineHeight + "px",
+            background: "#050608",
+            pointerEvents: "none"
+          });
+          borderOverlay.appendChild(bottomLine);
+        }
         drawn++;
       });
     } else {
@@ -789,6 +805,7 @@
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const isLastDateColumn = Number(cell.dataset.day) === maxRenderedDay;
+        const bottomSharesSeparator = Number(cell.dataset.inspectionBaseBorderBottomWidth) >= 2;
         const frame = document.createElement("span");
         Object.assign(frame.style, {
           position: "absolute",
@@ -798,12 +815,27 @@
           height: rect.height + "px",
           boxSizing: "border-box",
           borderTop: "1px solid #050608",
-          borderBottom: "1px solid #050608",
+          borderBottom: bottomSharesSeparator ? "0" : "1px solid #050608",
           borderLeft: "1px solid #050608",
           borderRight: isLastDateColumn ? "0" : "1px solid #050608",
           pointerEvents: "none"
         });
         borderOverlay.appendChild(frame);
+        if (bottomSharesSeparator) {
+          const sourceWidth = Number(cell.dataset.inspectionBaseBorderBottomWidth) || 1;
+          const lineHeight = Math.max(1, sourceWidth * viewScale);
+          const bottomLine = document.createElement("span");
+          Object.assign(bottomLine.style, {
+            position: "absolute",
+            left: (rect.left - stageRect.left) + "px",
+            top: (rect.bottom - stageRect.top - lineHeight / 2) + "px",
+            width: rect.width + "px",
+            height: lineHeight + "px",
+            background: "#050608",
+            pointerEvents: "none"
+          });
+          borderOverlay.appendChild(bottomLine);
+        }
         drawn++;
       });
     }
@@ -823,7 +855,7 @@
       const outerRight = Math.max(lastDateCellRight, headerLastCellRight);
       const outerRightSourceWidth = lastDateCells.reduce((width, cell) =>
         Math.max(width, Number(cell.dataset.inspectionBaseBorderRightWidth) || 0), 0);
-      const perimeterRightWidth = Math.max(2, outerRightSourceWidth);
+      const perimeterRightWidth = Math.max(1, outerRightSourceWidth * viewScale);
       const perimeterRight = document.createElement("span");
       Object.assign(perimeterRight.style, {
         position: "absolute",
