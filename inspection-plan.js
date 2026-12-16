@@ -439,8 +439,8 @@
     const sourceDayCells=scheduleCellsForDay(sheet,sourceItem.day);
     const targetDayCells=scheduleCellsForDay(sheet,targetItem.day);
     const nextPending=pendingCells.filter(x=>cellKey(x)!==cellKey(sourceItem));
-    const sourceRemainders=sourceDayCells.length===2?sourceDayCells.filter(x=>cellKey(x)!==cellKey(sourceItem)):[];
-    sourceRemainders.forEach(x=>addPending(nextPending,x));
+    // 같은 날짜에 원래 여러 일정이 있다는 이유만으로 남은 영업소 일정을 재배정 대상으로 만들지 않습니다.
+    const sourceRemainders=[];
     targetDayCells.forEach(x=>addPending(nextPending,x));
     [...sourceRemainders,...targetDayCells].forEach(x=>{
       const xSheet=currentWorkbook.getWorksheet(x.sheet_name);
@@ -527,17 +527,16 @@
         const mirrorSheet=currentWorkbook.getWorksheet(m.sheet_name);
         if(mirrorSheet){restoreCell(mirrorSheet.getRow(m.row).getCell(m.source_col),m.source_before);restoreCell(mirrorSheet.getRow(m.row).getCell(m.target_col),m.target_before);}
       });
-      const {error}=await client.from("inspection_plan_change_history").update({is_undone:true,undone_at:new Date().toISOString()}).eq("id",latest.id);
-      if(error)throw error;
       try{await persistEditedWorkbook(currentWorkbook);}
       catch(saveError){
-        await client.from("inspection_plan_change_history").update({is_undone:false,undone_at:null}).eq("id",latest.id);
         restoreCell(sheet.getRow(latest.source_row).getCell(latest.source_col),currentSource);
         restoreCell(sheet.getRow(latest.source_row).getCell(latest.target_col),currentTarget);
         currentMirrors.forEach(m=>{const ms=currentWorkbook.getWorksheet(m.sheet_name);if(ms){restoreCell(ms.getRow(m.row).getCell(m.source_col),m.current_source);restoreCell(ms.getRow(m.row).getCell(m.target_col),m.current_target);}});
         throw saveError;
       }
-      historyRecords=historyRecords.map(x=>x.id===latest.id?{...x,is_undone:true}:x);
+      const {error:historyDeleteError}=await client.from("inspection_plan_change_history").delete().eq("id",latest.id);
+      if(historyDeleteError)throw new Error("일정은 되돌렸지만 변경이력 정리는 실패했습니다. 다시 불러와 확인해 주세요.");
+      historyRecords=historyRecords.filter(x=>x.id!==latest.id);
       const previous=activeHistory().sort((a,b)=>Number(b.action_index)-Number(a.action_index))[0];
       pendingCells=previous?.pending_after||latest.pending_before||[];
       selectedCell=null;
