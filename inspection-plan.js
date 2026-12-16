@@ -50,7 +50,7 @@
   let renderSequence = 0;
   let pendingFile = null;
   let excelJsPromise = null;
-  let renderedTable = null, tableStage = null, borderOverlay = null, fitScale = 1, viewScale = 0.35, zoomLabel = null, shareButton = null, scaleInitialized = true;
+  let renderedTable = null, tableStage = null, borderOverlay = null, fitScale = 1, viewScale = 0.35, zoomLabel = null, shareButton = null, copyButton = null, scaleInitialized = true;
 
   let currentPlanMonth = "";
   let currentPlanRecord = null;
@@ -701,18 +701,47 @@
       zoomLabel.className = "inspection-zoom-label";
       bar.appendChild(zoomLabel);
     }
+    copyButton = bar.querySelector(".inspection-copy-button");
+    if (!copyButton) {
+      copyButton = document.createElement("button");
+      copyButton.type = "button";
+      copyButton.className = "inspection-copy-button";
+      copyButton.setAttribute("aria-label", "전체 점검계획표 셀 데이터 복사");
+      copyButton.title = "셀 데이터 복사";
+      copyButton.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg>';
+      Object.assign(copyButton.style, {
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+        flex: "0 0 34px", width: "34px", minWidth: "34px", height: "34px",
+        padding: "0", border: "1px solid #526173", borderRadius: "8px",
+        background: "#293341", color: "#e8edf3"
+      });
+      copyButton.addEventListener("click", async () => {
+        if (copyButton) copyButton.disabled = true;
+        try {
+          await copyOverallInspectionData();
+          setStatus("전체 시트 셀 데이터만 복사했습니다. 원본 엑셀에서 붙여넣으세요.");
+        } catch (error) {
+          console.error("점검계획표 셀 데이터 복사 실패", error);
+          setStatus("셀 데이터를 복사하지 못했습니다. 브라우저 클립보드 권한을 확인해 주세요.", true);
+        } finally {
+          if (copyButton) copyButton.disabled = false;
+        }
+      });
+      bar.appendChild(copyButton);
+    }
     shareButton = bar.querySelector(".inspection-share-button");
     if (!shareButton) {
       shareButton = document.createElement("button");
       shareButton.type = "button";
       shareButton.className = "inspection-share-button";
-      shareButton.textContent = "공유";
       shareButton.setAttribute("aria-label", "전체 점검계획표 JPG 공유");
+      shareButton.title = "공유";
+      shareButton.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"></path></svg>';
       Object.assign(shareButton.style, {
-        minWidth: "58px", minHeight: "34px", padding: "6px 12px",
-        border: "1px solid #526173", borderRadius: "8px",
-        background: "#293341", color: "#e8edf3",
-        fontSize: "12px", fontWeight: "750", whiteSpace: "nowrap"
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+        flex: "0 0 34px", width: "34px", minWidth: "34px", height: "34px",
+        padding: "0", border: "1px solid #526173", borderRadius: "8px",
+        background: "#293341", color: "#e8edf3"
       });
       shareButton.addEventListener("click", async () => {
         try {
@@ -730,6 +759,7 @@
     hint.style.flex = "1 1 auto";
     zoomLabel.style.flex = "0 0 auto";
     shareButton.hidden = selectedSheet !== "전체" || historyView;
+    copyButton.hidden = selectedSheet !== "전체" || historyView;
     if (sheetHost.dataset.pinchZoomBound === "1") return;
     sheetHost.dataset.pinchZoomBound = "1";
     let startDistance = 0;
@@ -1038,6 +1068,66 @@
       Math.round(viewScale * 100) + "% · " + selectedSheet +
       "";
   }
+  async function copyOverallInspectionData() {
+    if (!currentWorkbook || selectedSheet !== "전체" || historyView || !renderedTable) {
+      throw new Error("전체 시트를 먼저 열어 주세요.");
+    }
+    const table = renderedTable.querySelector(".inspection-calendar-table");
+    const sourceSheet = workbook?.getWorksheet("전체");
+    if (!table || !sourceSheet) throw new Error("복사할 전체 시트 데이터가 없습니다.");
+
+    // 표의 행·열 배치와 병합 영역은 유지하고 실제 셀 값만 추출합니다.
+    const rows = [...table.querySelectorAll("tr")];
+    const grid = [];
+    rows.forEach((row, rowIndex) => {
+      if (!grid[rowIndex]) grid[rowIndex] = [];
+      let columnIndex = 0;
+      [...row.cells].forEach(cell => {
+        while (grid[rowIndex][columnIndex] !== undefined) columnIndex++;
+        let value = (cell.textContent || "").trim();
+        if (cell.matches("td.inspection-calendar-cell")) {
+          const sourceRow = Number(cell.dataset.sourceRow);
+          const sourceCol = Number(cell.dataset.sourceCol);
+          value = sourceRow && sourceCol
+            ? cellText(sourceSheet.getRow(sourceRow).getCell(sourceCol))
+            : "";
+        }
+        const rowSpan = Math.max(1, Number(cell.rowSpan) || 1);
+        const colSpan = Math.max(1, Number(cell.colSpan) || 1);
+        for (let r = 0; r < rowSpan; r++) {
+          const targetRow = rowIndex + r;
+          if (!grid[targetRow]) grid[targetRow] = [];
+          for (let c = 0; c < colSpan; c++) {
+            grid[targetRow][columnIndex + c] = r === 0 && c === 0 ? value : "";
+          }
+        }
+        columnIndex += colSpan;
+      });
+    });
+    const columnCount = grid.reduce((max, row) => Math.max(max, row.length), 0);
+    const text = grid.map(row =>
+      Array.from({ length: columnCount }, (_, index) => String(row[index] ?? "").replace(/[\t\r\n]+/g, " "))
+        .join("\t")
+    ).join("\r\n");
+    if (!text) throw new Error("복사할 셀 데이터가 없습니다.");
+
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    Object.assign(textarea.style, {
+      position: "fixed", left: "-9999px", top: "0", opacity: "0"
+    });
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand("copy");
+    textarea.remove();
+    if (!copied) throw new Error("clipboard_copy_failed");
+  }
+
   async function shareOverallInspectionJpeg() {
     if (!currentWorkbook || selectedSheet !== "전체" || historyView || !renderedTable || !tableStage) {
       throw new Error("전체 시트를 먼저 열어 주세요.");
@@ -1047,7 +1137,7 @@
     let svgUrl = null;
     let jpegUrl = null;
     try {
-      // 화면 배율과 무관하게 표 전체를 원래 크기로 복제합니다.
+      // 원본 셀 크기로 복제한 뒤 최종 JPG를 35% 표시 크기로 축소합니다.
       viewScale = 1;
       applyTableScale();
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -1102,7 +1192,8 @@
         image.src = svgUrl;
       });
 
-      const outputScale = 2;
+      // 35% 표시 크기를 2배 해상도로 출력합니다.
+      const outputScale = 0.7;
       const canvas = document.createElement("canvas");
       canvas.width = width * outputScale;
       canvas.height = height * outputScale;
@@ -1262,6 +1353,7 @@
     });
     updateSheetNavigation();
     if (shareButton) shareButton.hidden = name !== "전체" || historyView;
+    if (copyButton) copyButton.hidden = name !== "전체" || historyView;
     const isAll = name === "전체";
     const titleCell=sheet.getCell("B2");
     const titleText=cellText(titleCell) || cellText(workbook.getWorksheet("전체")?.getCell("B2")) || (workbookName||"점검계획표");
