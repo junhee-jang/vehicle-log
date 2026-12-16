@@ -1060,6 +1060,7 @@
       clone.style.height = "auto";
       clone.style.overflow = "visible";
       clone.style.position = "relative";
+      clone.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
       const overlayClone = borderOverlay?.cloneNode(true);
       if (overlayClone) clone.appendChild(overlayClone);
 
@@ -1080,11 +1081,13 @@
       };
       copyComputedStyles(renderedTable, clone);
       if (borderOverlay && overlayClone) copyComputedStyles(borderOverlay, overlayClone);
+      clone.style.transform = "none";
 
       const table = clone.querySelector(".inspection-calendar-table");
       const heading = clone.querySelector(".inspection-calendar-heading");
       const width = Math.ceil(Math.max(table?.scrollWidth || 0, table?.offsetWidth || 0, clone.scrollWidth || 0));
-      const height = Math.ceil((heading?.offsetHeight || 0) + (table?.offsetHeight || 0) + 4);
+      const height = Math.ceil(Math.max(clone.scrollHeight || 0,
+        (heading?.offsetHeight || 0) + (table?.offsetHeight || 0) + 4));
       if (!width || !height) throw new Error("표 크기를 확인할 수 없습니다.");
       clone.style.width = width + "px";
       clone.style.height = height + "px";
