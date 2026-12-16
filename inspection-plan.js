@@ -247,9 +247,9 @@
 
     const originalName=file.name||"inspection-plan.xlsx";
     const detectedMonth=detectWorkbookMonth(wb,originalName);
-    if(detectedMonth.month && detectedMonth.month!==month){
-      setStatus("엑셀 제목에서 "+detectedMonth.month.replace("-",".")+" 자료로 인식했습니다. 선택한 저장 월 "+month.replace("-",".")+"에 테스트 자료로 저장합니다.");
-    }
+    const monthMismatchNotice=detectedMonth.month && detectedMonth.month!==month
+      ? " · 엑셀 제목 월 "+detectedMonth.month.replace("-",".")+" / 선택한 저장 월 "+month.replace("-",".")+" (선택 월에 저장)"
+      : "";
     // Storage object keys are ASCII-only; keep the user's original filename in the DB.
     const uniquePart=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);
     const filePath=teamId+"/"+month+"/"+uniquePart+".xlsx";
@@ -297,7 +297,7 @@
     historyButton.disabled=true; undoButton.disabled=true;
     uploadButton.classList.add("is-loaded");
     monthInfo.textContent=month.replace("-",".")+" 자료 저장 완료 · "+originalName+(oldFileCleanupWarning?" · 이전 파일 정리는 미완료":"");
-    setStatus(month.replace("-",".")+" 점검계획표 저장 및 불러오기 완료 · 시트 "+wb.worksheets.length+"개");
+    setStatus(month.replace("-",".")+" 점검계획표 저장 및 불러오기 완료 · 시트 "+wb.worksheets.length+"개"+monthMismatchNotice);
   }
 
 
