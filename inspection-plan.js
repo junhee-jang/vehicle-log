@@ -190,7 +190,7 @@
       currentPlanMonth=month;
       const {client,teamId}=getPlanContext();
       const {data:history,error:historyError}=await client.from("inspection_plan_change_history")
-        .select("id,action_index,sheet_name,source_row,source_col,source_day,target_col,target_day,office_name,equipment_name,moved_value,pending_before,pending_after,is_undone,created_at")
+        .select("id,action_index,sheet_name,source_row,source_col,source_day,target_col,target_day,office_name,equipment_name,moved_value,before_state,pending_before,pending_after,is_undone,created_at")
         .eq("plan_id",record.id).order("action_index",{ascending:true});
       if(historyError) throw historyError;
       historyRecords=history||[];
@@ -1637,7 +1637,7 @@
     wb.worksheets.forEach(sheet=>{
       const button=document.createElement("button");
       button.type="button";button.dataset.sheetName=sheet.name;
-      button.textContent=sheet.name.replace(/\\(\\d+\\)$/, "");
+      button.textContent=sheet.name.replace(/\(\d+\)$/, "");
       button.addEventListener("click",()=>renderSheet(sheet.name));
       tabs.appendChild(button);
     });
