@@ -726,6 +726,9 @@
           const sourceWidth = Number(cell.dataset["inspectionBaseBorder" + side + "Width"]) || 0;
           // 원본 엑셀에서 굵게 지정된 선은 축소 배율에서 계산된 CSS 폭과 무관하게 보강합니다.
           if (sourceWidth < 2) return;
+          // 마지막 날짜 열의 오른쪽은 표 외곽선 오버레이 한 줄만 담당합니다.
+          if (orientation === "vertical" && side === "Right" &&
+              cell.matches("td.inspection-calendar-cell") && Number(cell.dataset.day) === maxRenderedDay) return;
           let left, top, width, height, key;
           if (orientation === "horizontal") {
             // 가로 굵은선의 양 끝을 0.5px만 연장해 일반 세로선과 틈 없이 만나게 합니다.
@@ -766,7 +769,7 @@
         const rect = cell.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const isLastDateColumn = Number(cell.dataset.day) === maxRenderedDay;
-        const bottomSharesSeparator = Number(cell.dataset.inspectionBaseBorderBottomWidth) >= 2;
+        const bottomSharesSeparator = cell.dataset.inspectionBranchBottomSeparator === "true";
         const frame = document.createElement("span");
         Object.assign(frame.style, {
           position: "absolute",
@@ -784,7 +787,7 @@
         borderOverlay.appendChild(frame);
         if (bottomSharesSeparator) {
           const sourceWidth = Number(cell.dataset.inspectionBaseBorderBottomWidth) || 1;
-          const lineHeight = Math.max(1, sourceWidth * viewScale);
+          const lineHeight = Math.max(2, sourceWidth * viewScale);
           const bottomLine = document.createElement("span");
           Object.assign(bottomLine.style, {
             position: "absolute",
@@ -823,7 +826,7 @@
         borderOverlay.appendChild(frame);
         if (bottomSharesSeparator) {
           const sourceWidth = Number(cell.dataset.inspectionBaseBorderBottomWidth) || 1;
-          const lineHeight = Math.max(1, sourceWidth * viewScale);
+          const lineHeight = Math.max(2, sourceWidth * viewScale);
           const bottomLine = document.createElement("span");
           Object.assign(bottomLine.style, {
             position: "absolute",
@@ -859,7 +862,7 @@
       const perimeterRight = document.createElement("span");
       Object.assign(perimeterRight.style, {
         position: "absolute",
-        left: (outerRight - stageRect.left - perimeterRightWidth / 2) + "px",
+        left: (outerRight - stageRect.left - perimeterRightWidth) + "px",
         top: (tableRect.top - stageRect.top) + "px",
         width: perimeterRightWidth + "px",
         height: tableRect.height + "px",
@@ -892,11 +895,13 @@
     // 0.6px 최소 두께 보정은 35%에서 모든 격자선을 굵게 보이게 하므로 제거합니다.
     renderedTable.querySelectorAll("th,td").forEach(element => {
       const isHalfYearCell = element.classList.contains("inspection-halfyear-cell");
+      const lastDateDay = Math.max(0, ...[...renderedTable.querySelectorAll("td.inspection-calendar-cell")].map(cell => Number(cell.dataset.day) || 0));
+      const isLastDateCell = element.matches("td.inspection-calendar-cell") && Number(element.dataset.day) === lastDateDay;
       for (const side of ["Top","Right","Bottom","Left"]) {
         const key = "inspectionBaseBorder" + side + "Width";
         const baseWidth = Number(element.dataset[key]) || 0;
-        // 반기 셀은 원본 테두리와 프레임이 겹치지 않도록 원본 선을 숨기고 프레임만 표시합니다.
-        const displayWidth = isHalfYearCell ? 0 : baseWidth * scale;
+        // 반기 프레임과 마지막 날짜 열의 외곽선은 각각 전용 오버레이가 단독 표시합니다.
+        const displayWidth = isHalfYearCell || (isLastDateCell && side === "Right") ? 0 : baseWidth * scale;
         element.style.setProperty("border-" + side.toLowerCase() + "-width",
           displayWidth + "px", "important");
       }
@@ -1040,6 +1045,9 @@
         // 원본 엑셀의 테두리는 일부 면만 지정된 경우도 포함해 그대로 보존합니다.
         // 고립된 3면 테두리도 통째로 숨기지 않아 회인 셀의 원본 선이 사라지지 않게 합니다.
         applyCellBorders(td,row.getCell(col));
+        if (window.inspectionPlanBranchBottomSeparatorKeys?.has(name + "|" + r)) {
+          td.dataset.inspectionBranchBottomSeparator = "true";
+        }
         if(offDays.has(day))td.classList.add('inspection-offday-shade');
         if(value){
           const chip=document.createElement("div");
@@ -1276,6 +1284,7 @@
     const branches = wb.worksheets.filter(sheet => sheet.name !== "전체");
     const allSheet = wb.worksheets.find(sheet => sheet.name === "전체");
     const halfYearKeys = new Set();
+    const branchBottomSeparatorKeys = new Set();
     const results = [];
     const readDateColumns = sheet => {
       const header = sheet.getRow(5), columns = [];
@@ -1369,6 +1378,10 @@
     };
 
     const branchData = branches.map(sheet => ({sheet, ...analyzeSheet(sheet)}));
+    // 정규화 과정에서 셀 테두리가 얇아져도 구조 구분선 판정은 별도로 보존합니다.
+    branchData.forEach(data => data.separatorEdges.forEach((edges, row) => {
+      if (edges.bottom) branchBottomSeparatorKeys.add(data.sheet.name + "|" + row);
+    }));
     // 일부 지사 원본에서 오른쪽 끝선이 통째로 누락된 경우에도
     // 다른 지사에 남아 있는 정상 외곽선 굵기를 공통 기준으로 복원합니다.
     const sharedOuterRightWidths = branchData.flatMap(data => {
@@ -1632,6 +1645,7 @@
       }
     });
     window.inspectionPlanHalfYearCellKeys = halfYearKeys;
+    window.inspectionPlanBranchBottomSeparatorKeys = branchBottomSeparatorKeys;
     return results;
   }
   function showWorkbook(wb, name) {
