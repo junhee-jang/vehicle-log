@@ -1131,48 +1131,84 @@
     if(shareButton)shareButton.disabled=true;
     const previousScale=viewScale;
     try {
-      viewScale=1;applyTableScale();
+      // 등록 화면과 같은 35% 배율로 표를 배치한 뒤, 실제 DOM 위치를 기준으로 그립니다.
+      viewScale=0.35;applyTableScale();
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       const table=renderedTable.querySelector(".inspection-calendar-table");
       const heading=renderedTable.querySelector(".inspection-calendar-heading");
       if(!table)throw new Error("공유할 표를 찾을 수 없습니다.");
       const tableRect=table.getBoundingClientRect();
       const headingRect=heading?.getBoundingClientRect();
-      const scale=2;
-      const canvas=document.createElement("canvas");
       const headingHeight=headingRect?Math.ceil(headingRect.height):0;
-      canvas.width=Math.max(1,Math.ceil(tableRect.width*scale));
-      canvas.height=Math.max(1,Math.ceil((headingHeight+tableRect.height)*scale));
+      const renderScale=3;
+      const canvas=document.createElement("canvas");
+      canvas.width=Math.max(1,Math.ceil(tableRect.width*renderScale));
+      canvas.height=Math.max(1,Math.ceil((headingHeight+tableRect.height)*renderScale));
       const ctx=canvas.getContext("2d");
       if(!ctx)throw new Error("이미지 캔버스를 만들 수 없습니다.");
-      ctx.scale(scale,scale);ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width/scale,canvas.height/scale);
+      ctx.scale(renderScale,renderScale);
+      ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width/renderScale,canvas.height/renderScale);
+
+      // 제목과 범례는 등록 화면의 실제 글자 배치와 줄바꿈을 유지합니다.
+      const drawDomText=(root,originX,originY,fontScale)=>{
+        if(!root)return;
+        const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+        let node;
+        while((node=walker.nextNode())){
+          const value=node.nodeValue||"";
+          const parent=node.parentElement;
+          if(!parent)continue;
+          const style=getComputedStyle(parent);
+          const baseSize=parseFloat(style.fontSize)||8;
+          const scaledSize=Math.max(1,baseSize*fontScale);
+          const font=style.font||(" "+style.fontWeight+" "+scaledSize+"px "+style.fontFamily);
+          ctx.font=font.replace(/[0-9.]+px/,scaledSize+"px");
+          ctx.fillStyle=style.color||"#111111";
+          ctx.textBaseline="alphabetic";
+          let offset=0;
+          for(const character of Array.from(value)){
+            const length=character.length;
+            if(character!=="\n"&&character!=="\r"){
+              const range=document.createRange();
+              range.setStart(node,offset);range.setEnd(node,offset+length);
+              const rect=range.getBoundingClientRect();
+              if(rect.width||rect.height){
+                ctx.fillText(character,rect.left-originX,rect.bottom-originY-Math.max(0,rect.height*0.12));
+              }
+              range.detach?.();
+            }
+            offset+=length;
+          }
+        }
+      };
       if(heading){
-        const style=getComputedStyle(heading);
-        ctx.font=style.font||"bold 16px sans-serif";ctx.fillStyle=style.color||"#111";
-        ctx.textBaseline="middle";ctx.textAlign="center";
-        ctx.fillText(heading.textContent.trim(),tableRect.width/2,headingHeight/2);
+        drawDomText(heading,headingRect.left,headingRect.top,1);
+        // 범례의 작은 네모 등 텍스트 외 요소도 화면 위치 그대로 반영합니다.
+        heading.querySelectorAll("i").forEach(element=>{
+          const rect=element.getBoundingClientRect(),style=getComputedStyle(element);
+          const x=rect.left-headingRect.left,y=rect.top-headingRect.top;
+          ctx.strokeStyle=style.borderTopColor||"#111";ctx.lineWidth=Math.max(1,parseFloat(style.borderTopWidth)||1);
+          ctx.strokeRect(x,y,rect.width,rect.height);
+        });
       }
+
       const cells=[...table.querySelectorAll("th,td")];
-      const originX=tableRect.left,originY=tableRect.top;
       for(const cell of cells){
         const rect=cell.getBoundingClientRect(),style=getComputedStyle(cell);
-        const x=rect.left-originX,y=rect.top-originY+headingHeight,w=rect.width,h=rect.height;
-        ctx.fillStyle=style.backgroundColor&&style.backgroundColor!=="rgba(0, 0, 0, 0)"?style.backgroundColor:"#ffffff";
+        const x=rect.left-tableRect.left,y=rect.top-tableRect.top+headingHeight,w=rect.width,h=rect.height;
+        const background=style.backgroundColor;
+        ctx.fillStyle=background&&background!=="rgba(0, 0, 0, 0)"?background:"#ffffff";
         ctx.fillRect(x,y,w,h);
-        ctx.save();ctx.beginPath();ctx.rect(x+2,y+1,Math.max(0,w-4),Math.max(0,h-2));ctx.clip();
-        ctx.font=style.font||"10px sans-serif";ctx.fillStyle=style.color||"#111";
-        ctx.textAlign=style.textAlign==="left"?"left":style.textAlign==="right"?"right":"center";
-        ctx.textBaseline="middle";
-        const padding=4,tx=ctx.textAlign==="left"?x+padding:ctx.textAlign==="right"?x+w-padding:x+w/2;
-        const text=(cell.innerText||cell.textContent||"").replace(/\\s+/g," ").trim();
-        if(text)ctx.fillText(text,tx,y+h/2,Math.max(1,w-padding*2));
+        ctx.save();ctx.beginPath();ctx.rect(x+0.5,y+0.5,Math.max(0,w-1),Math.max(0,h-1));ctx.clip();
+        // 글자를 한 줄로 합치지 않고 DOM의 실제 줄바꿈·폭·위치를 그대로 옮깁니다.
+        drawDomText(cell,tableRect.left,tableRect.top-headingHeight,0.35);
         ctx.restore();
         for(const side of ["Top","Right","Bottom","Left"]){
           const width=parseFloat(style["border"+side+"Width"])||0;
           const borderStyle=style["border"+side+"Style"];
           if(width<=0||borderStyle==="none"||borderStyle==="hidden")continue;
-          ctx.strokeStyle=style["border"+side+"Color"]||"#222";
-          ctx.lineWidth=Math.max(.5,width);
+          ctx.strokeStyle=style["border"+side+"Color"]||"#222222";
+          ctx.lineWidth=Math.max(0.35,width);
           ctx.beginPath();
           if(side==="Top"){ctx.moveTo(x,y);ctx.lineTo(x+w,y);}
           else if(side==="Right"){ctx.moveTo(x+w,y);ctx.lineTo(x+w,y+h);}
@@ -1181,11 +1217,35 @@
           ctx.stroke();
         }
       }
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.94));
+
+      // 반기 네모와 지사 구분선은 표 위 별도 레이어이므로 함께 이미지에 합성합니다.
+      if(borderOverlay){
+        borderOverlay.querySelectorAll("*").forEach(element=>{
+          const rect=element.getBoundingClientRect(),style=getComputedStyle(element);
+          const x=rect.left-tableRect.left,y=rect.top-tableRect.top+headingHeight,w=rect.width,h=rect.height;
+          if(w<=0||h<=0)return;
+          if(style.backgroundColor&&style.backgroundColor!=="rgba(0, 0, 0, 0)"){
+            ctx.fillStyle=style.backgroundColor;ctx.fillRect(x,y,w,h);
+          }
+          for(const side of ["Top","Right","Bottom","Left"]){
+            const width=parseFloat(style["border"+side+"Width"])||0;
+            if(width<=0||style["border"+side+"Style"]==="none")continue;
+            ctx.strokeStyle=style["border"+side+"Color"]||"#050608";
+            ctx.lineWidth=Math.max(0.5,width);ctx.beginPath();
+            if(side==="Top"){ctx.moveTo(x,y);ctx.lineTo(x+w,y);}
+            else if(side==="Right"){ctx.moveTo(x+w,y);ctx.lineTo(x+w,y+h);}
+            else if(side==="Bottom"){ctx.moveTo(x,y+h);ctx.lineTo(x+w,y+h);}
+            else{ctx.moveTo(x,y);ctx.lineTo(x,y+h);}
+            ctx.stroke();
+          }
+        });
+      }
+
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.96));
       if(!blob)throw new Error("JPG 이미지 생성에 실패했습니다.");
       const file=new File([blob],"점검계획표_전체.jpg",{type:"image/jpeg"});
       openInspectionJpegShareDialog(blob,file);
-      setStatus("전체 점검계획표 JPG 미리보기 창을 열었습니다.");
+      setStatus("등록 화면 35% 배율의 전체 점검계획표 JPG 미리보기 창을 열었습니다.");
     } finally {
       viewScale=previousScale;applyTableScale();
       if(shareButton)shareButton.disabled=false;
