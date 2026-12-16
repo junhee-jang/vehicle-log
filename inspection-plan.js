@@ -442,7 +442,7 @@
     const beforeSource=snapshotCell(source),beforeTarget=snapshotCell(target);
     const pendingBefore=cloneValue(pendingCells)||[];
     const targetDayCells=scheduleCellsForDay(sheet,targetItem.day);
-    const nextPending=pendingCells.filter(x=>cellKey(x)!==cellKey(sourceItem));
+    let nextPending=pendingCells.filter(x=>cellKey(x)!==cellKey(sourceItem));
     // 같은 날짜에 여러 일정이 있어도 이동 때문에 남은 일정을 재배정 대상으로 만들지 않습니다.
     // 다만 대상 날짜에 '(편)'을 포함한 일정이 있으면 해당 날짜의 배정필요 표시는 모두 해제합니다.
     const hasDeviationOnTargetDay=targetDayCells.some(x=>{
