@@ -1401,9 +1401,11 @@
       return data.rows.filter(item => item.col === lastCol)
         .map(item => item.widths.right).filter(width => width > data.verticalBase);
     });
-    // 마지막 날짜 열의 바깥선은 모든 시트에서 동일한 굵은 외곽선으로 복원합니다.
-    const sharedOuterRightWidth = Math.max(3, sharedOuterRightWidths.length
-      ? modeWidth(sharedOuterRightWidths) : 3);
+    // 마지막 날짜 열의 바깥선은 원본 엑셀에서 확인된 굵기를 사용합니다.
+    // 원본에 별도 굵은 외곽선이 없으면 해당 지사의 기본 세로선 굵기로 돌아갑니다.
+    const sharedOuterRightWidth = sharedOuterRightWidths.length
+      ? modeWidth(sharedOuterRightWidths)
+      : modeWidth(branchData.map(data => data.outerRightWidth));
     branchData.forEach(data => { data.outerRightWidth = sharedOuterRightWidth; });
     const allData = allSheet ? analyzeSheet(allSheet) : null;
     if (allData) allData.outerRightWidth = sharedOuterRightWidth;
@@ -1414,6 +1416,25 @@
         if (!allRowsByKey.has(key)) allRowsByKey.set(key, []);
         allRowsByKey.get(key).push(item);
       });
+    }
+    // 지사 시트에서 확인된 가로 구분선 행을 동일한 영업소·설비·날짜 조합으로
+    // 전체 시트의 대응 행에 연결합니다. 기존 separatorEdges 판정 결과만 사용합니다.
+    if (allData) {
+      branchData.forEach(data => data.separatorEdges.forEach((edges, row) => {
+        const separatorRows = [];
+        if (edges.bottom) separatorRows.push({row, width:edges.bottomWidth});
+        if (edges.top && row > 6) separatorRows.push({row:row - 1, width:edges.topWidth});
+        separatorRows.forEach(({row:sourceRow, width}) => {
+          data.rows.filter(item => item.row === sourceRow).forEach(item => {
+            const key = item.office + "\u001f" + item.equipment + "\u001f" + item.day;
+            (allRowsByKey.get(key) || []).forEach(allItem => {
+              const allKey = "전체|" + allItem.row;
+              branchBottomSeparatorKeys.set(allKey,
+                Math.max(branchBottomSeparatorKeys.get(allKey) || 0, width));
+            });
+          });
+        });
+      }));
     }
 
     branchData.forEach(data => {
@@ -1611,13 +1632,13 @@
       const {sheet, dateCols, lastDateCol, lastRow, leftCols} = item;
       if (!lastDateCol || lastRow <= 5) return;
       // 헤더부터 실제 마지막 표시 행까지 오른쪽 외곽선을 연결합니다.
-      setOuterSide(sheet.getRow(5).getCell(lastDateCol), "right", Math.max(2, sharedOuterRightWidth));
+      setOuterSide(sheet.getRow(5).getCell(lastDateCol), "right", Math.max(1, sharedOuterRightWidth));
       for (let row = 6; row <= lastRow; row++) {
         const hasLabel = leftCols.some(col => cellText(sheet.getRow(row).getCell(col)).trim());
         const hasSchedule = dateCols.some(({col}) => cellText(sheet.getRow(row).getCell(col)).trim());
         // 실제 표 행만 외곽선을 연결하고, 완전히 빈 행에는 새 굵은선을 만들지 않습니다.
         if (!hasLabel && !hasSchedule) continue;
-        setOuterSide(sheet.getRow(row).getCell(lastDateCol), "right", Math.max(2, sharedOuterRightWidth));
+        setOuterSide(sheet.getRow(row).getCell(lastDateCol), "right", Math.max(1, sharedOuterRightWidth));
       }
       // 마지막 표시 행의 라벨 영역부터 마지막 날짜 칸까지 아래 외곽선을 연결합니다.
       const bottomRow = sheet.getRow(lastRow);
