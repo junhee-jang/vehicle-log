@@ -708,26 +708,30 @@
       const tableY = tableRect.top - stageRect.top;
       const tableW = tableRect.width;
       const tableH = tableRect.height;
-      // 표 상단 가로 기준선과 좌측 외곽 세로선
+      // 표 맨 위 가로선과 날짜 제목 바로 아래 기준선은 모든 시트에 공통 적용합니다.
       drawFixedStructureLine(tableX, tableY - lineWidth / 2, tableW, lineWidth);
       drawFixedStructureLine(tableX - lineWidth / 2, tableY, lineWidth, tableH);
-      // 전체 시트에서만 지사/영업소 사이 기준선을 추가합니다.
+      const headerRow = perimeterTable.querySelector('thead tr:first-child');
+      if (headerRow) {
+        const headerBottom = headerRow.getBoundingClientRect().bottom - stageRect.top;
+        drawFixedStructureLine(tableX, headerBottom - lineWidth / 2, tableW, lineWidth);
+      }
+      const specialRows = [...perimeterTable.querySelectorAll('tbody tr')];
+      const liftRow = specialRows.find(row => /이동식\s*축중기/.test(row.textContent || ''));
+      const technicalRow = specialRows.find(row => /기술\s*직무\s*교육/.test(row.textContent || ''));
+      // 전체 시트의 지사/영업소 경계는 이동식축중기 행의 아래까지만 연결합니다.
       if (fixedHeads.length >= 3) {
         const branchEdge = fixedHeads[0].getBoundingClientRect().right - stageRect.left;
-        drawFixedStructureLine(branchEdge - lineWidth / 2, tableY, lineWidth, tableH);
+        const branchBottom = liftRow ? liftRow.getBoundingClientRect().bottom - stageRect.top : tableY + tableH;
+        drawFixedStructureLine(branchEdge - lineWidth / 2, tableY, lineWidth, Math.max(0, branchBottom - tableY));
       }
-      // 설비 열과 날짜 격자 사이 기준선(전체·개별 지사 시트 공통)
+      // 설비/날짜 경계는 모든 시트에서 기술직무교육 행의 아래까지 연결합니다.
       const equipmentHead = fixedHeads[fixedHeads.length - 1];
       if (equipmentHead) {
         const equipmentEdge = equipmentHead.getBoundingClientRect().right - stageRect.left;
-        drawFixedStructureLine(equipmentEdge - lineWidth / 2, tableY, lineWidth, tableH);
+        const equipmentBottom = technicalRow ? technicalRow.getBoundingClientRect().bottom - stageRect.top : tableY + tableH;
+        drawFixedStructureLine(equipmentEdge - lineWidth / 2, tableY, lineWidth, Math.max(0, equipmentBottom - tableY));
       }
-      // 이동식축중기와 기술직무교육 사이의 하단 구조 구분선
-      const specialRows = [...perimeterTable.querySelectorAll("tbody tr")];
-      const technicalRow = specialRows.find(row => /기술\s*직무\s*교육/.test(row.textContent || ""));
-      if (technicalRow) {
-        const boundaryY = technicalRow.getBoundingClientRect().top - stageRect.top;
-        drawFixedStructureLine(tableX, boundaryY - lineWidth / 2, tableW, lineWidth);
       }
     }
     if (lowZoom) {
