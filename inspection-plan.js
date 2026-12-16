@@ -704,6 +704,8 @@
     if (tableRect && tableRect.width && tableRect.height) {
       const fixedHeads = [...perimeterTable.querySelectorAll("thead tr:first-child th.inspection-fixed-head")];
       const lineWidth = 1;
+      // 앱 구조선이 담당하는 세로 경계는 엑셀 굵은선 오버레이와 중복하지 않습니다.
+      const fixedStructureVerticalEdges = new Set();
       const tableX = tableRect.left - stageRect.left;
       const tableY = tableRect.top - stageRect.top;
       const tableW = tableRect.width;
@@ -719,10 +721,11 @@
       const specialRows = [...perimeterTable.querySelectorAll('tbody tr')];
       const liftRow = specialRows.find(row => /이동식\s*축중기/.test(row.textContent || ''));
       const technicalRow = specialRows.find(row => /기술\s*직무\s*교육/.test(row.textContent || ''));
-      // 전체 시트의 지사/영업소 경계는 이동식축중기 행의 아래까지만 연결합니다.
+      // 전체 시트의 지사/영업소 경계는 이동식축중기 행의 위쪽 경계까지만 연결합니다.
       if (fixedHeads.length >= 3) {
         const branchEdge = fixedHeads[0].getBoundingClientRect().right - stageRect.left;
-        const branchBottom = liftRow ? liftRow.getBoundingClientRect().bottom - stageRect.top : tableY + tableH;
+        const branchBottom = liftRow ? liftRow.getBoundingClientRect().top - stageRect.top : tableY + tableH;
+        fixedStructureVerticalEdges.add(Math.round(branchEdge * 2) / 2);
         drawFixedStructureLine(branchEdge - lineWidth / 2, tableY, lineWidth, Math.max(0, branchBottom - tableY));
       }
       // 설비/날짜 경계는 모든 시트에서 기술직무교육 행의 아래까지 연결합니다.
@@ -730,6 +733,7 @@
       if (equipmentHead) {
         const equipmentEdge = equipmentHead.getBoundingClientRect().right - stageRect.left;
         const equipmentBottom = technicalRow ? technicalRow.getBoundingClientRect().bottom - stageRect.top : tableY + tableH;
+        fixedStructureVerticalEdges.add(Math.round(equipmentEdge * 2) / 2);
         drawFixedStructureLine(equipmentEdge - lineWidth / 2, tableY, lineWidth, Math.max(0, equipmentBottom - tableY));
       }
     }
@@ -771,6 +775,8 @@
             key = "h:" + Math.round(left * 2) / 2 + ":" + Math.round(top * 2) / 2 + ":" + Math.round(width * 2) / 2;
           } else {
             left = (side === "Left" ? rect.left : rect.right) - stageRect.left;
+            // 구조 세로선은 위에서 그린 동일한 1px 선만 사용해 굵어지는 중복을 막습니다.
+            if ([...fixedStructureVerticalEdges].some(edge => Math.abs(edge - left) <= 0.75)) return;
             const rawTop = rect.top - stageRect.top;
             const rawBottom = rect.bottom - stageRect.top;
             top = Math.max(tableTop, rawTop - 0.5);
