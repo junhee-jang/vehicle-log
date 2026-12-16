@@ -1157,27 +1157,37 @@
         while((node=walker.nextNode())){
           const value=node.nodeValue||"";
           const parent=node.parentElement;
-          if(!parent)continue;
+          if(!parent||!value.trim())continue;
           const style=getComputedStyle(parent);
           const baseSize=parseFloat(style.fontSize)||8;
           const scaledSize=Math.max(1,baseSize*fontScale);
-          const font=style.font||(" "+style.fontWeight+" "+scaledSize+"px "+style.fontFamily);
-          ctx.font=font.replace(/[0-9.]+px/,scaledSize+"px");
+          ctx.font=[style.fontStyle,style.fontWeight,scaledSize+"px",style.fontFamily].filter(Boolean).join(" ");
           ctx.fillStyle=style.color||"#111111";
           ctx.textBaseline="alphabetic";
+          const lines=new Map();
           let offset=0;
           for(const character of Array.from(value)){
             const length=character.length;
-            if(character!=="\n"&&character!=="\r"){
+            if(character!=="\\n"&&character!=="\\r"){
               const range=document.createRange();
               range.setStart(node,offset);range.setEnd(node,offset+length);
               const rect=range.getBoundingClientRect();
               if(rect.width||rect.height){
-                ctx.fillText(character,rect.left-originX,rect.bottom-originY-Math.max(0,rect.height*0.12));
+                const lineKey=Math.round(rect.top*2)/2;
+                let line=lines.get(lineKey);
+                if(!line){line={text:"",left:rect.left,bottom:rect.bottom,height:rect.height};lines.set(lineKey,line);}
+                line.text+=character;
+                line.left=Math.min(line.left,rect.left);
+                line.bottom=Math.max(line.bottom,rect.bottom);
+                line.height=Math.max(line.height,rect.height);
               }
               range.detach?.();
             }
             offset+=length;
+          }
+          // 문자별 렌더링 대신 화면에서 같은 줄인 문자를 한 번에 그려 겹침을 방지합니다.
+          for(const line of lines.values()){
+            ctx.fillText(line.text,line.left-originX,line.bottom-originY-Math.max(0,line.height*0.15));
           }
         }
       };
